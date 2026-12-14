@@ -1,0 +1,62 @@
+# Holistic Tarot trainer
+
+A study simulator for memorizing all 78 tarot cards (22 Major Arcana and 56 Minor Arcana), upright **and** reversed. It uses the meanings in *Holistic Tarot: An Integrative Approach to Using Tarot for Personal Growth* by Benebell Wen (North Atlantic Books, 2015).
+
+> **Keep this repository private.** `app/data.js` contains large excerpts of the book's Cyclopedia (chapter 9). It is meant for your personal study only.
+
+## What's inside
+
+| Mode | What it does |
+|---|---|
+| **Practice** | Untimed quizzes with feedback after every answer. Filter by Major/Minor, by suit, pips or court cards, and by upright/reversed. Adaptive mode gives you more of the cards you miss. Keyboard: A–D to answer, Enter for the next question. |
+| **Exam** | 60 questions in 75 minutes: 12 Major, 11 from each suit, and 4 on suit correspondences. Includes a navigator, flags, and autosave, plus a score report by area, orientation and question type, with a full review. |
+| **Flashcards** | Leitner spaced repetition (5 boxes: 0/1/3/7/16 days) for every card in each orientation. Space to flip, 1 = missed, 2 = knew it. |
+| **Library** | The book's text for every card: imagery, upright meaning, reversed meaning and keywords, with search. Also the full correspondence table for each suit. |
+| **Progress** | Mastery grid of all 156 card + orientation pairs, accuracy by area, and upright vs reversed accuracy. |
+
+### Question types (10)
+
+1. Keywords → card
+2. Card → keywords (the card's opposite orientation is always one of the wrong answers)
+3. Keywords → card + orientation
+4. Single keyword: upright or reversed?
+5. "What does it mean?" Pick the book's interpretation for a card in a given orientation.
+6. Book passage → card
+7. Book passage → upright or reversed?
+8. Imagery → card
+9. Major Arcana element
+10. Suit correspondences (element, season, direction, astrological signs, angel, gospel, minerals…)
+
+Wrong answers come from similar cards (same suit, same rank in other suits, or neighbouring Major keys), so you have to tell close cards apart. There are 1,667 quotable lines from the book (1,097 upright, 570 reversed), so questions rarely repeat.
+
+Progress is saved in your browser's localStorage.
+
+## Run it
+
+**Docker**
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:8080.
+
+**Without Docker:** open `app/index.html` in a browser, or serve the folder:
+
+```bash
+python3 -m http.server -d app 8080
+```
+
+## Rebuilding the data from the book
+
+`build/` holds the extraction pipeline. The PDF itself is not committed.
+
+```bash
+pdftotext path/to/Holistic_Tarot.pdf build/raw.txt
+python3 build/parse_book.py build/raw.txt build/cards_raw.json
+python3 build/build_data.py          # writes app/data.js
+```
+
+- `build/keywords.py`: the chapter 8 keyword tables (they are images in the PDF, so they were transcribed by hand).
+- `build/parse_book.py`: splits chapter 9 into imagery, upright and reversed sections for each card, and parses each suit's correspondence table.
+- `build/build_data.py`: adds elements and polarity (chapter 5), summaries, and the sentence banks used for questions, with card names masked.

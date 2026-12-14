@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holistic Tarot trainer</title>
+<meta name="claude:search" content="A study simulator for memorizing all 78 tarot cards, Major and Minor Arcana, upright and reversed, using the card meanings from Holistic Tarot. It has practice quizzes with explanations, a timed exam with a score report, spaced-repetition flashcards, a searchable card library and a mastery grid. It looks like an exam prep app dressed as a tarot deck, with drawn cards on a golden ground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Holistic Tarot trainer</h1>
+    <p>All 78 cards, upright and reversed, using Benebell Wen's meanings</p>
+  </div>
+  <nav class="tabs scroll" id="tabs">
+    <a href="#practice">Practice</a>
+    <a href="#exam">Exam</a>
+    <a href="#flashcards">Flashcards</a>
+    <a href="#library">Library</a>
+    <a href="#progress">Progress</a>
+  </nav>
+</header>
+<main id="view" class="band"><p class="loading">Loading the deck…</p></main>
+<footer class="foot band">
+  <p>Card meanings, keywords, imagery and correspondences come from <cite>Holistic Tarot: An Integrative Approach to Using Tarot for Personal Growth</cite> by Benebell Wen (North Atlantic Books, 2015), chapters 5, 8 and 9. For personal study only.</p>
+</footer>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

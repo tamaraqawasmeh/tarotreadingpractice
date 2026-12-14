@@ -1,0 +1,5 @@
+*.pdf
+build/*.txt
+build/__pycache__/
+.DS_Store
+build/parse.log

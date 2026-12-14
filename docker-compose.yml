@@ -1,0 +1,7 @@
+services:
+  tarot-trainer:
+    build: .
+    image: tarot-trainer:latest
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
