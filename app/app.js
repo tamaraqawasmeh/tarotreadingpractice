@@ -162,6 +162,23 @@ const TYPES = {
       return { stem: 'Which card shows this imagery?', quote: c.img_masked, options, answer, art: 'back', artO: 'u' };
     }
   },
+  picture2card: {
+    label: 'Picture → card', desc: 'See the Rider-Waite-Smith picture (name hidden) and name the card',
+    upOnly: true,
+    make(c) {
+      const sims = similar(c, 6);
+      const { options, answer } = mkOpts(c.name, sims.map(x => x.name));
+      return { stem: 'Which card is this?', options, answer, art: 'crop', artO: 'u' };
+    }
+  },
+  picture2kw: {
+    label: 'Picture → keywords', desc: 'See the picture upright or upside-down (name hidden) and pick the matching keywords',
+    make(c, o) {
+      const sims = similar(c, 4);
+      const { options, answer } = mkOpts(kw(c, o), [kw(c, flip(o)), kw(sims[0], o), kw(sims[1], o), kw(sims[2], o)]);
+      return { stem: `This card was drawn ${o === 'u' ? 'upright' : 'reversed (upside-down)'}. Which keywords does the book give it?`, options, answer, art: 'crop', artO: o };
+    }
+  },
   element: {
     label: 'Major Arcana elements', desc: 'Which classical element governs each Major Arcana card',
     upOnly: true, majorOnly: true,
@@ -230,13 +247,6 @@ function enabledTypes(scope, types) {
 }
 
 /* ---------- card art ---------- */
-const SKY = { Wands: '#f2c230', Cups: '#7fb2e5', Swords: '#b9c4d6', Pentacles: '#e8d36a', Major: '#f2c230' };
-const SYM = {
-  Wands: s => `<g transform="scale(${s})"><rect x="-3.5" y="-26" width="7" height="52" rx="3" fill="#8a5a2b" stroke="#17131c" stroke-width="1.5"/><path d="M3 -16 q9 -4 10 -11 q-8 1 -10 7z M-3 2 q-9 -3 -11 -10 q8 0 11 6z M3 14 q8 -2 10 -9 q-8 0 -10 5z" fill="#3f9a4a" stroke="#17131c" stroke-width="1"/></g>`,
-  Cups: s => `<g transform="scale(${s})"><path d="M-16 -22 h32 q0 22 -16 26 q-16 -4 -16 -26z" fill="#e3b23c" stroke="#17131c" stroke-width="1.6"/><rect x="-2.5" y="4" width="5" height="12" fill="#e3b23c" stroke="#17131c" stroke-width="1.4"/><path d="M-11 22 q11 -8 22 0z" fill="#e3b23c" stroke="#17131c" stroke-width="1.4"/></g>`,
-  Swords: s => `<g transform="scale(${s})"><path d="M0 -30 l4 6 v30 h-8 v-30z" fill="#e8ecf2" stroke="#17131c" stroke-width="1.5"/><rect x="-12" y="6" width="24" height="5" rx="2" fill="#e3b23c" stroke="#17131c" stroke-width="1.4"/><rect x="-2.5" y="11" width="5" height="13" fill="#8a5a2b" stroke="#17131c" stroke-width="1.3"/><circle cy="27" r="3.5" fill="#e3b23c" stroke="#17131c" stroke-width="1.2"/></g>`,
-  Pentacles: s => `<g transform="scale(${s})"><circle r="20" fill="#e3b23c" stroke="#17131c" stroke-width="1.8"/><circle r="15.5" fill="none" stroke="#17131c" stroke-width="1"/><path d="${starPath(5, 14, 5.4, -90)}" fill="none" stroke="#17131c" stroke-width="1.4"/></g>`,
-};
 function starPath(n, R, r, rot) {
   let d = '';
   for (let i = 0; i < n * 2; i++) {
@@ -245,72 +255,10 @@ function starPath(n, R, r, rot) {
   }
   return d + 'Z';
 }
-const PIP_LAYOUT = {
-  1: [[0, 0]], 2: [[0, -45], [0, 45]], 3: [[0, -60], [0, 0], [0, 60]], 4: [[-35, -40], [35, -40], [-35, 40], [35, 40]],
-  5: [[-35, -55], [35, -55], [0, 0], [-35, 55], [35, 55]], 6: [[-35, -60], [35, -60], [-35, 0], [35, 0], [-35, 60], [35, 60]],
-  7: [[-35, -70], [35, -70], [0, -35], [-35, 0], [35, 0], [-35, 70], [35, 70]],
-  8: [[-35, -75], [35, -75], [-35, -25], [35, -25], [-35, 25], [35, 25], [-35, 75], [35, 75]],
-  9: [[-45, -75], [0, -75], [45, -75], [-45, 0], [0, 0], [45, 0], [-45, 75], [0, 75], [45, 75]],
-  10: [[-45, -85], [0, -85], [45, -85], [-25, -30], [25, -30], [-45, 25], [0, 25], [45, 25], [-25, 80], [25, 80]],
-};
-function figure(rank, suit) {
-  const robe = { Wands: '#c2182b', Cups: '#22509e', Swords: '#5b6577', Pentacles: '#3f7a3a' }[suit];
-  const hat = rank === 'King' || rank === 'Queen'
-    ? `<path d="M-14 -62 l4 -12 l5 8 l5 -10 l5 10 l5 -8 l4 12z" fill="#e3b23c" stroke="#17131c" stroke-width="1.4"/>`
-    : rank === 'Knight' ? `<path d="M-14 -60 q14 -22 28 0z" fill="#9aa3b2" stroke="#17131c" stroke-width="1.4"/><path d="M8 -74 q10 -6 14 4" fill="none" stroke="#c2182b" stroke-width="3"/>`
-    : `<path d="M-15 -60 q15 -12 30 0 q-6 -12 -15 -12 q-9 0 -15 12z" fill="#c2182b" stroke="#17131c" stroke-width="1.2"/>`;
-  const body = rank === 'Queen' ? 'M-30 70 q8 -60 18 -100 h24 q10 40 18 100z' : 'M-24 70 q4 -60 12 -100 h24 q8 40 12 100z';
-  return `<g transform="translate(0 20)"><path d="${body}" fill="${robe}" stroke="#17131c" stroke-width="1.8"/><circle cy="-46" r="14" fill="#f4d9b8" stroke="#17131c" stroke-width="1.6"/>${hat}<g transform="translate(34 -12)">${SYM[suit](0.85)}</g></g>`;
-}
-const MAJOR_ART = [
-  () => `<circle cx="-40" cy="-80" r="18" fill="#fff" stroke="#17131c" stroke-width="1.5"/><path d="M-70 110 L30 110 L70 40 L70 110" fill="#c9b9a1" stroke="#17131c" stroke-width="1.6"/><circle cy="0" r="12" fill="#f4d9b8" stroke="#17131c" stroke-width="1.5"/><path d="M-14 12 h28 l10 60 h-48z" fill="#2f7d4a" stroke="#17131c" stroke-width="1.6"/><circle cx="-26" cy="40" r="5" fill="#fff" stroke="#17131c"/>`,
-  () => lemn(-70) + `<rect x="-60" y="40" width="120" height="16" fill="#8a5a2b" stroke="#17131c" stroke-width="1.6"/><path d="M0 -40 v70" stroke="#fff" stroke-width="6"/><path d="M0 -40 v70" stroke="#17131c" stroke-width="1" fill="none"/>`,
-  () => `<rect x="-62" y="-90" width="22" height="180" fill="#17131c"/><rect x="40" y="-90" width="22" height="180" fill="#fff" stroke="#17131c" stroke-width="1.6"/><text x="-51" y="-60" font-size="16" fill="#fff" text-anchor="middle" font-family="Cinzel">B</text><text x="51" y="-60" font-size="16" text-anchor="middle" font-family="Cinzel">J</text><path d="${crescent(28)}" fill="#e8ecf2" stroke="#17131c" stroke-width="1.5" transform="translate(0 50)"/>`,
-  () => `<circle cy="-20" r="34" fill="none" stroke="#17131c" stroke-width="7"/><path d="M0 14 v60 M-24 48 h48" stroke="#17131c" stroke-width="7"/>`,
-  () => `<path d="M-50 90 v-110 q50 -40 100 0 v110z" fill="#9aa3b2" stroke="#17131c" stroke-width="2"/><path d="M-40 -60 q-30 -10 -24 20 M40 -60 q30 -10 24 20" fill="none" stroke="#17131c" stroke-width="5"/>`,
-  () => `<path d="M0 -90 v180 M-30 -60 h60 M-40 -30 h80 M-50 0 h100" stroke="#e3b23c" stroke-width="9"/><path d="M0 -90 v180 M-30 -60 h60 M-40 -30 h80 M-50 0 h100" stroke="#17131c" stroke-width="1.2"/>`,
-  () => `<circle cy="-60" r="26" fill="#f2c230" stroke="#17131c" stroke-width="1.6"/><path d="M-45 90 v-70 q0 -16 10 -16 q10 0 10 16 v70z M45 90 v-70 q0 -16 -10 -16 q-10 0 -10 16 v70z" fill="#f4d9b8" stroke="#17131c" stroke-width="1.6"/>`,
-  () => `<path d="M-60 -40 h120 l-10 -20 h-100z" fill="#22509e" stroke="#17131c" stroke-width="1.6"/><path d="${starPath(6, 14, 6, -90)}" fill="#f2c230" stroke="#17131c" transform="translate(0 -55)"/><rect x="-50" y="-40" width="100" height="90" fill="#9aa3b2" stroke="#17131c" stroke-width="1.8"/><path d="M-50 70 q-20 -20 0 -20 h20 v20z M50 70 q20 -20 0 -20 h-20 v20z" fill="#fff" stroke="#17131c" stroke-width="1.4"/>`,
-  () => lemn(-70) + `<path d="M-10 60 q-46 -30 -20 -60 q20 -20 30 10 q10 -30 30 -10 q26 30 -40 60z" fill="#e9a23b" stroke="#17131c" stroke-width="1.8"/>`,
-  () => `<path d="M-30 -80 l20 0 l0 30 h-20z" fill="#e3b23c" stroke="#17131c" stroke-width="1.6"/><path d="${starPath(6, 9, 4, -90)}" fill="#fff" stroke="#17131c" transform="translate(-20 -65)"/><path d="M-20 -50 v4 M10 -60 q30 0 30 40 l10 120 h-80 l20 -120z" fill="#7d8896" stroke="#17131c" stroke-width="1.6"/>`,
-  () => `<circle r="70" fill="#e9a23b" stroke="#17131c" stroke-width="2"/><circle r="50" fill="none" stroke="#17131c" stroke-width="1.5"/><circle r="12" fill="#fff" stroke="#17131c" stroke-width="1.5"/>${[0, 45, 90, 135].map(a => `<path d="M0 -70 V70" transform="rotate(${a})" stroke="#17131c" stroke-width="1.8"/>`).join('')}`,
-  () => `<path d="M0 -80 v150 M-60 -50 h120" stroke="#17131c" stroke-width="5"/><path d="M-60 -50 l-22 50 h44z M60 -50 l-22 50 h44z" fill="#e3b23c" stroke="#17131c" stroke-width="1.6"/><path d="M-82 0 q22 20 44 0 M38 0 q22 20 44 0" fill="#e3b23c" stroke="#17131c" stroke-width="1.6"/>`,
-  () => `<path d="M-60 -90 h120 M-50 -90 v180 M50 -90 v180" stroke="#2f7d4a" stroke-width="10"/><circle cy="60" r="14" fill="#f4d9b8" stroke="#17131c" stroke-width="1.6"/><path d="M-14 46 l4 -100 h20 l4 100z" fill="#c2182b" stroke="#17131c" stroke-width="1.6" transform="rotate(180 0 0) translate(0 -20)"/>`,
-  () => `<path d="${starPath(5, 46, 22, -90)}" fill="#fff" stroke="#17131c" stroke-width="2"/><circle r="14" fill="#e3b23c" stroke="#17131c" stroke-width="1.5"/>`,
-  () => `<path d="M-46 -40 h30 q0 30 -15 34 q-15 -4 -15 -34z M16 10 h30 q0 30 -15 34 q-15 -4 -15 -34z" fill="#e3b23c" stroke="#17131c" stroke-width="1.6"/><path d="M-26 -10 q20 10 48 22" fill="none" stroke="#3b77c2" stroke-width="5"/>`,
-  () => `<path d="${starPath(5, 48, 19, 90)}" fill="none" stroke="#fff" stroke-width="6"/><path d="${starPath(5, 48, 19, 90)}" fill="none" stroke="#17131c" stroke-width="1.6"/>`,
-  () => `<path d="M-30 100 v-160 l30 -20 l30 20 v160z" fill="#9aa3b2" stroke="#17131c" stroke-width="2"/><path d="M-36 -66 l-6 -16 h84 l-6 16z" fill="#e3b23c" stroke="#17131c" stroke-width="1.6"/><path d="M60 -100 l-30 40 h20 l-30 40" fill="none" stroke="#fff" stroke-width="7"/><path d="M60 -100 l-30 40 h20 l-30 40" fill="none" stroke="#17131c" stroke-width="1.5"/><path d="M-12 -30 h24 v30 h-24z M-12 30 h24 v30 h-24z" fill="#f2c230" stroke="#17131c" stroke-width="1.2"/>`,
-  () => `<path d="${starPath(8, 44, 18, -90)}" fill="#f2c230" stroke="#17131c" stroke-width="2"/>${[[-60, -70], [60, -70], [-60, 60], [60, 60], [0, 85]].map(([x, y]) => `<path d="${starPath(8, 10, 4, -90)}" fill="#fff" stroke="#17131c" transform="translate(${x} ${y})"/>`).join('')}`,
-  () => `<path d="${crescent(56)}" fill="#e8ecf2" stroke="#17131c" stroke-width="2" transform="translate(0 -20)"/><path d="M-70 100 l20 -60 h14 l-14 60z M70 100 l-20 -60 h-14 l14 60z" fill="#9aa3b2" stroke="#17131c" stroke-width="1.4"/>`,
-  () => `<g>${Array.from({ length: 16 }, (_, i) => `<path d="M0 -50 L6 -84 L-6 -84Z" fill="#e9a23b" stroke="#17131c" stroke-width="1" transform="rotate(${i * 22.5})"/>`).join('')}</g><circle r="46" fill="#f2c230" stroke="#17131c" stroke-width="2"/>`,
-  () => `<path d="M-60 -30 l100 -40 l10 18 l-100 30z" fill="#e3b23c" stroke="#17131c" stroke-width="1.8"/><rect x="-60" y="-14" width="120" height="14" fill="#fff" stroke="#c2182b" stroke-width="3"/><path d="M-50 100 v-50 h100 v50" fill="#9aa3b2" stroke="#17131c" stroke-width="1.6"/>`,
-  () => `<ellipse rx="56" ry="86" fill="none" stroke="#2f7d4a" stroke-width="12"/><ellipse rx="56" ry="86" fill="none" stroke="#17131c" stroke-width="1.4"/><path d="M-6 -30 q20 30 0 60" fill="none" stroke="#c2182b" stroke-width="6"/><circle cy="-46" r="11" fill="#f4d9b8" stroke="#17131c" stroke-width="1.4"/>`,
-];
-function lemn(y) { return `<path d="M0 ${y} c-12 -14 -34 -14 -34 0 s22 14 34 0 s34 -14 34 0 s-22 14 -34 0" fill="none" stroke="#17131c" stroke-width="4" transform="translate(0 0)"/>`; }
-function crescent(r) { return `M0 ${-r} A${r} ${r} 0 1 0 0 ${r} A${r * 0.72} ${r} 0 1 1 0 ${-r}Z`; }
-
-function cardSVG(c, o, opts = {}) {
-  const rev = o === 'r';
-  const sky = SKY[c.arcana === 'Major' ? 'Major' : c.suit];
-  let motif = '';
-  if (c.arcana === 'Major') motif = MAJOR_ART[c.number]();
-  else if (c.court) motif = figure(c.rank, c.suit);
-  else {
-    const n = c.number, s = n === 1 ? 2.1 : n <= 3 ? 1.15 : n <= 6 ? 0.95 : 0.8;
-    motif = (n === 1 ? `<ellipse cx="-30" cy="-60" rx="34" ry="16" fill="#fff" stroke="#17131c" stroke-width="1.5"/>` : '') + PIP_LAYOUT[n].map(([x, y]) => `<g transform="translate(${x} ${y})">${SYM[c.suit](s)}</g>`).join('');
-  }
-  const top = c.arcana === 'Major' ? ROMAN[c.number] : (c.court ? '' : ROMAN[c.number]);
-  const name = c.name.replace(/^The /, 'The ').toUpperCase();
-  const fs = name.length > 16 ? 11 : 13;
+// Original Rider-Waite-Smith scans (Pamela Colman Smith, 1909; public domain in the US), one file per card id.
+function cardSVG(c, o) {
   const label = esc(`${c.name}${o === 'hide' ? '' : ', ' + O(o).toLowerCase()}`);
-  return `<svg viewBox="0 0 200 340" role="img" aria-label="${label}"><g${rev ? ' transform="rotate(180 100 170)"' : ''}>
-  <rect x="2" y="2" width="196" height="336" rx="12" fill="#fffdf6" stroke="#17131c" stroke-width="3"/>
-  <rect x="14" y="34" width="172" height="252" fill="${sky}" stroke="#17131c" stroke-width="2"/>
-  <path d="M14 250 q86 -24 172 0 v36 h-172z" fill="#cfe0a8" stroke="#17131c" stroke-width="1.2" opacity=".9"/>
-  <g transform="translate(100 160)">${motif}</g>
-  <text x="100" y="25" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="16" fill="#17131c">${top}</text>
-  <rect x="14" y="296" width="172" height="30" fill="#fffdf6" stroke="#17131c" stroke-width="1.5"/>
-  <text x="100" y="316" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="${fs}" fill="#17131c">${esc(name)}</text></g></svg>`;
+  return `<img class="rws${o === 'r' ? ' rev' : ''}" src="cards/${c.id}.jpg" width="350" height="600" alt="${label}" loading="lazy" decoding="async">`;
 }
 function backSVG(o) {
   const stars = Array.from({ length: 16 }, (_, i) => `<path d="${starPath(4, 6, 2, 0)}" fill="#f2c230" transform="translate(${30 + (i % 4) * 47} ${60 + Math.floor(i / 4) * 70})"/>`).join('');
@@ -324,6 +272,7 @@ function suitSVG(s) {
 }
 function artFor(q) {
   if (q.art === 'back') return backSVG(q.artO);
+  if (q.art === 'crop') return `<div class="crop${q.artO === 'r' ? ' rev' : ''}"><img src="cards/${byId[q.card].id}.jpg" alt="Card with its name hidden${q.artO === 'r' ? ', reversed' : ''}" width="350" height="600"></div>`;
   if (q.art === 'suit') return suitSVG(q.suit);
   if (q.art === 'card') return cardSVG(byId[q.card], q.artO === 'hide' ? 'u' : q.artO) + (q.artO === 'hide' ? '<p class="muted" style="text-align:center;margin:.4em 0 0;font-size:14px">Orientation hidden</p>' : '');
   return '';
@@ -475,7 +424,7 @@ function answerPractice(i) {
 function paintAnswer() {
   const p = practice, q = p.q, ok = p.choice === q.answer;
   view.querySelectorAll('.opt').forEach(b => { const i = +b.dataset.i; b.disabled = true; if (i === q.answer) b.classList.add('right'); else if (i === p.choice) b.classList.add('wrong'); });
-  if (q.art === 'back' || q.artO === 'hide') view.querySelector('.art').innerHTML = q.card ? cardSVG(byId[q.card], q.o) : suitSVG(q.suit || q.suitAns);
+  if (q.art === 'back' || q.art === 'crop' || q.artO === 'hide') view.querySelector('.art').innerHTML = q.card ? cardSVG(byId[q.card], q.o) : suitSVG(q.suit || q.suitAns);
   document.getElementById('fb').innerHTML = `<div class="feedback ${ok ? 'good' : 'bad'}"><h3>${ok ? 'Correct' : 'Not quite'}${answerLabel(q) ? ' — ' + esc(answerLabel(q)) : ''}</h3>${explain(q)}</div>`;
 }
 function finishPractice() {

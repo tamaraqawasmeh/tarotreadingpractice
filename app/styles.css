@@ -61,15 +61,15 @@ select,input[type=search],input[type=number]{min-height:44px;font-size:16px;padd
 .setup fieldset{border:0;padding:0;margin:0 0 20px}
 .setup legend{font-weight:700;margin-bottom:8px}
 .hero-cards{display:flex;justify-content:center;gap:0;padding:12px 0 4px}
-.hero-cards svg{width:min(30%,150px);height:auto;filter:drop-shadow(0 6px 10px rgb(0 0 0/.18))}
-.hero-cards svg:nth-child(1){transform:rotate(-9deg) translateX(18px)}
-.hero-cards svg:nth-child(3){transform:rotate(9deg) translateX(-18px)}
+.hero-cards svg,.hero-cards img{width:min(30%,150px);height:auto;filter:drop-shadow(0 6px 10px rgb(0 0 0/.18))}
+.hero-cards :nth-child(1){transform:rotate(-9deg) translateX(18px)}
+.hero-cards :nth-child(3){transform:rotate(9deg) translateX(-18px)}
 .stats-line{display:flex;gap:20px;flex-wrap:wrap;margin-top:8px}
 .stats-line b{display:block;font-size:28px;font-family:Cinzel,serif}
 
 /* quiz */
 .quiz{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
-.quiz .art svg{width:100%;height:auto;filter:drop-shadow(0 8px 14px rgb(0 0 0/.2))}
+.quiz .art svg,.quiz .art img{width:100%;height:auto;filter:drop-shadow(0 8px 14px rgb(0 0 0/.2))}
 .qhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:14px;font-weight:600;margin-bottom:6px}
 .progressbar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:16px}
 .progressbar i{display:block;height:100%;background:var(--red)}
@@ -117,7 +117,7 @@ blockquote{margin:0 0 16px;padding:14px 18px;border-left:4px solid var(--sky);ba
 
 /* flashcards */
 .flash{display:grid;grid-template-columns:minmax(160px,260px) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
-.flash .art svg{width:100%;height:auto;filter:drop-shadow(0 8px 14px rgb(0 0 0/.2))}
+.flash .art svg,.flash .art img{width:100%;height:auto;filter:drop-shadow(0 8px 14px rgb(0 0 0/.2))}
 .boxes{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 16px}
 .boxes span{padding:4px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px}
 
@@ -130,7 +130,7 @@ blockquote{margin:0 0 16px;padding:14px 18px;border-left:4px solid var(--sky);ba
 .cardlist h4{margin:12px 0 4px;font-size:13px;color:var(--muted)}
 .detail{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:24px;align-items:start}
 .detail .art{display:grid;gap:10px}
-.detail .art svg{width:100%;height:auto}
+.detail .art svg,.detail .art img{width:100%;height:auto}
 .detail section{margin-bottom:18px}
 .detail p{max-width:72ch}
 .tag{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:14px;margin:0 6px 6px 0}
@@ -165,3 +165,14 @@ mark{background:var(--sky);color:var(--skyink);padding:0 2px;border-radius:3px}
 @media (prefers-reduced-motion:no-preference){
   .art svg{transition:transform .35s ease}
 }
+
+/* real card scans */
+img.rws{display:block;width:100%;height:auto;aspect-ratio:350/600;border-radius:12px;border:2px solid #17131c;background:#fffdf6}
+img.rws.rev{transform:rotate(180deg)}
+.hero-cards img.rws{width:min(30%,150px)}
+.hero-cards :nth-child(3).rev{transform:rotate(189deg) translateX(18px)}
+.crop{aspect-ratio:350/488;overflow:hidden;border-radius:12px;border:2px solid #17131c;background:#fffdf6;filter:drop-shadow(0 8px 14px rgb(0 0 0/.2))}
+.crop img{display:block;width:100%;height:auto;margin-top:-12.5%}
+.crop.rev{transform:rotate(180deg)}
+
+[hidden]{display:none!important}

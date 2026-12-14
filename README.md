@@ -14,7 +14,7 @@ A study simulator for memorizing all 78 tarot cards (22 Major Arcana and 56 Mino
 | **Library** | The book's text for every card: imagery, upright meaning, reversed meaning and keywords, with search. Also the full correspondence table for each suit. |
 | **Progress** | Mastery grid of all 156 card + orientation pairs, accuracy by area, and upright vs reversed accuracy. |
 
-### Question types (10)
+### Question types (12)
 
 1. Keywords → card
 2. Card → keywords (the card's opposite orientation is always one of the wrong answers)
@@ -26,10 +26,16 @@ A study simulator for memorizing all 78 tarot cards (22 Major Arcana and 56 Mino
 8. Imagery → card
 9. Major Arcana element
 10. Suit correspondences (element, season, direction, astrological signs, angel, gospel, minerals…)
+11. Picture → card (the Rider-Waite-Smith scan with the name and number cropped off)
+12. Picture → keywords (the cropped scan shown upright or upside-down; pick the keywords for that orientation)
 
 Wrong answers come from similar cards (same suit, same rank in other suits, or neighbouring Major keys), so you have to tell close cards apart. There are 1,667 quotable lines from the book (1,097 upright, 570 reversed), so questions rarely repeat.
 
 Progress is saved in your browser's localStorage.
+
+### Card images
+
+`app/cards/` holds scans of the original 1909 Rider-Waite-Smith deck illustrated by Pamela Colman Smith. The art is public domain in the US. The scans come from the MIT-licensed [tarot-json](https://github.com/metabismuth/tarot-json) dataset, which got them from data.totl.net. Each file is named after its card id (e.g. `swords-four.jpg`, `major-0.jpg`).
 
 ## Run it
 
