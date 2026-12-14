@@ -41,6 +41,14 @@ docker compose up -d --build
 
 Then open http://localhost:8080.
 
+**Prebuilt image from GitHub:** every push to `main` runs `.github/workflows/docker.yml`, which builds the image and publishes it to GitHub Container Registry. The image is private while the repository is private.
+
+```bash
+docker run -d -p 8080:8080 ghcr.io/OWNER/REPO:latest
+```
+
+Replace `OWNER/REPO` with your repository. Run `docker login ghcr.io` first, using a GitHub token with `read:packages`.
+
 **Without Docker:** open `app/index.html` in a browser, or serve the folder:
 
 ```bash
