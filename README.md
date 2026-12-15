@@ -12,7 +12,7 @@ Two other public-domain books were checked and left out. L. W. de Laurence's *Il
 
 ## What's inside
 
-The app opens on a **Home** page with your stats, today's card, suggested next steps and a tile for every mode. Navigation: Home · Today (Today's card, Journal) · Learn (Library, Patterns) · Practice (Quiz, Exam, Flashcards) · Games · Spreads · Progress.
+First-time visitors get a short **welcome tour** that also sets a starting level (new to tarot, the basics, or everything); it can be replayed from the footer or the More menu. The app opens on a **Home** page with your stats, today's card, suggested next steps and a tile for every mode. Navigation: Home · Today (Today's card, Journal) · Learn (Library, Patterns) · Practice (Quiz, Exam, Flashcards) · Games · Spreads · Progress.
 
 | Mode | What it does |
 |---|---|

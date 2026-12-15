@@ -1873,6 +1873,73 @@ function readingEntry(it, fmt) {
     <div class="actions"><button class="btn small" data-jdel="reading:${it.key}">Delete</button></div><div class="jconfirm"></div></article>`;
 }
 
+/* ---------- welcome tour (first visit, or from the footer / More menu) ---------- */
+const TOUR_KEY = 'ht.tour.v1';
+const LEVELS = [
+  ['new', 'New to tarot', 'Start with the 22 Major Arcana, upright only. Add the rest when you’re ready.', { scope: 'major', orient: 'u', fscope: 'major', forient: 'u' }],
+  ['basics', 'I know the basics', 'The 56 Minor Arcana, upright and reversed. Most people find these the hardest.', { scope: 'minor', orient: 'both', fscope: 'minor', forient: 'both' }],
+  ['all', 'Test me on everything', 'All 78 cards, upright and reversed.', { scope: 'all', orient: 'both', fscope: 'all', forient: 'both' }],
+];
+let tourStep = 0;
+const tourLevel = () => (LEVELS.find(L => Object.entries(L[3]).every(([k, v]) => prefs[k] === v)) || [])[0];
+function tourSteps() {
+  return [
+    { art: ['major-0'], title: 'Welcome', body: `<p>This is a study companion for all 78 tarot cards, upright and reversed, using Benebell Wen’s <cite>Holistic Tarot</cite> and three classic books by Waite, Mathers and Ouspensky.</p><p>Here’s a quick look around. It takes under a minute.</p>` },
+    { art: ['major-19'], title: 'A card a day', body: `<p><b>Today</b> gives you one card each morning. Write what you think it means before you peek at the book, then come back in the evening to note how it showed up and what you learned.</p><p>Every day lands in your <b>Journal</b>, together with the spreads you save, so you can look back and spot the cards that keep returning.</p>` },
+    { art: ['major-9', 'cups-seven', 'major-10'], title: 'Learn, practise, play', body: `<ul class="tour-list"><li><b>Learn:</b> every card in all four books, plus number patterns and look-alike cards.</li><li><b>Practice:</b> quizzes with the book’s answer after each question, a timed exam, and flashcards that bring back the cards you forget.</li><li><b>Games and Spreads:</b> story mode, odd one out, and real spreads to read and save.</li></ul>` },
+    { art: null, title: 'Where would you like to start?', body: `<p>This sets up your quizzes and flashcards. You can change it any time on the Practice page.</p>
+      <div class="tour-levels" role="radiogroup" aria-label="Starting level">${LEVELS.map(([id, t, d]) => `<button type="button" class="tour-level" role="radio" aria-checked="${tourLevel() === id}" data-level="${id}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>` },
+    { art: ['major-21'], title: 'You’re all set', body: `<p>${AUTH_ON ? 'Everything you do is saved in this browser straight away. <b>Sign in</b> (top right) to keep your journal and progress in your own account and use them on any device.' : 'Everything you do is saved in this browser. You can download a backup from the account page any time.'}</p><p>Want to begin with today’s card?</p>`, last: true },
+  ];
+}
+function openTour() {
+  let d = document.getElementById('tour');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'tour'; d.className = 'tour'; d.setAttribute('aria-labelledby', 'tour-h');
+    document.body.appendChild(d);
+    d.addEventListener('close', () => { try { localStorage.setItem(TOUR_KEY, String(Date.now())); } catch {} });
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    d.addEventListener('keydown', e => {
+      if (e.target.tagName === 'TEXTAREA') return;
+      if (e.target.closest && e.target.closest('[data-level]') && /Arrow(Up|Down)/.test(e.key)) return;
+      if (e.key === 'ArrowRight' && tourStep < tourSteps().length - 1) { tourStep++; paintTour(); document.getElementById('tour-h').focus(); }
+      if (e.key === 'ArrowLeft' && tourStep > 0) { tourStep--; paintTour(); document.getElementById('tour-h').focus(); }
+    });
+  }
+  const sheet = document.getElementById('more-sheet'); if (sheet && sheet.open) sheet.close();
+  tourStep = 0; paintTour(); if (!d.open) d.showModal();
+  d.querySelector('#tour-h').focus();
+}
+function paintTour() {
+  const d = document.getElementById('tour'), steps = tourSteps(), S = steps[tourStep];
+  d.innerHTML = `<button type="button" class="tour-skip" id="tour-skip">${S.last ? 'Close' : 'Skip'}</button>
+    ${S.art ? `<div class="tour-art n${S.art.length}">${S.art.map(id => cardSVG(byId[id], 'u')).join('')}</div>` : ''}
+    <h2 id="tour-h" tabindex="-1">${S.title}</h2>
+    <div class="tour-body">${S.body}</div>
+    <div class="tour-foot">
+      <div class="tour-dots" aria-label="Step ${tourStep + 1} of ${steps.length}">${steps.map((_, i) => `<span class="${i === tourStep ? 'on' : ''}"></span>`).join('')}</div>
+      <div class="tour-btns">${tourStep ? '<button type="button" class="btn" id="tour-back">Back</button>' : ''}
+      ${S.last ? '<button type="button" class="btn" id="tour-look">Look around</button><button type="button" class="btn primary" id="tour-today">Draw today’s card</button>'
+        : `<button type="button" class="btn primary" id="tour-next">${tourStep ? 'Next' : 'Show me'}</button>`}</div>
+    </div>`;
+  const $ = id => document.getElementById(id);
+  $('tour-skip').onclick = () => d.close();
+  if ($('tour-back')) $('tour-back').onclick = () => { tourStep--; paintTour(); $('tour-h').focus(); };
+  if ($('tour-next')) $('tour-next').onclick = () => { tourStep++; paintTour(); $('tour-h').focus(); };
+  if ($('tour-look')) $('tour-look').onclick = () => d.close();
+  if ($('tour-today')) $('tour-today').onclick = () => { d.close(); location.hash = '#today'; };
+  d.querySelectorAll('[data-level]').forEach(b => b.onclick = () => {
+    Object.assign(prefs, LEVELS.find(L => L[0] === b.dataset.level)[3]); savePrefs();
+    d.querySelectorAll('[data-level]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+  });
+}
+function maybeTour() {
+  if (localStorage.getItem(TOUR_KEY)) return;
+  const used = [K.stats, K.daily, K.readings, K.leit].some(k => { const v = store.get(k, null); return v && Object.keys(v).length; }) || localStorage.getItem('ht.auth');
+  if (used || /^#account/.test(location.hash) || /[?&]code=/.test(location.search)) { try { localStorage.setItem(TOUR_KEY, 'existing'); } catch {} return; }
+  setTimeout(openTour, 350);
+}
+
 /* ---------- theme toggle ---------- */
 const THEME_ICON = {
   auto: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
@@ -1898,6 +1965,8 @@ applyTheme();
 }
 paintAcct();
 initAuth();
+document.querySelectorAll('[data-tour]').forEach(b => b.onclick = openTour);
 window.__tarot = { makeQuestion, TYPES, C, buildExam, maskOwn, PAIRS, landscape, topicLines }; // handy for debugging in the console
 route();
+maybeTour();
 }
