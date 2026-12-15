@@ -1,0 +1,4 @@
+# keep Unix line endings for shell scripts and container files
+*.sh text eol=lf
+Dockerfile text eol=lf
+nginx.conf text eol=lf
