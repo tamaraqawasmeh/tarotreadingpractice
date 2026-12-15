@@ -124,7 +124,7 @@ Without any setup, everything is saved in the browser (localStorage), as before.
 
 When you sign in, anything already saved in that browser is added to your account. After that, every change syncs within a couple of seconds, and the app keeps working offline and catches up when you're back online. Signing out removes the data from that browser; it stays in your account.
 
-Without Docker, put the same two values into `app/config.js` instead.
+This copy already has its project URL and publishable key in `app/config.js`, so `.env` is only needed to point at a different project. The start script also accepts the names the Supabase dashboard shows (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 
 The Supabase JavaScript client is bundled in `app/vendor/supabase.js` (supabase-js 2.120.1, MIT licence, © Supabase) and is only loaded when sign-in is configured.
 
