@@ -176,3 +176,9 @@ img.rws.rev{transform:rotate(180deg)}
 .crop.rev{transform:rotate(180deg)}
 
 [hidden]{display:none!important}
+
+.tgroup{margin:14px 0 4px;font-family:Cinzel,serif;font-size:14px;letter-spacing:.04em;color:var(--muted)}
+details.classic{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0;background:var(--panel)}
+details.classic summary{cursor:pointer;font-weight:600}
+details.classic[open] summary{margin-bottom:8px}
+details.classic p{margin:.5em 0}

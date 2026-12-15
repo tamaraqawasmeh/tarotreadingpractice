@@ -83,6 +83,18 @@ function pickSentence(c, o, { noOrient = false, minLen = 0, meaning = false } = 
   const core = b.filter(s => s.core);
   return (core.length && Math.random() < 0.6 ? pick(core) : pick(b)).t;
 }
+const BOOK = { wen: 'Wen (Holistic Tarot)', waite: 'Waite (The Pictorial Key to the Tarot, 1910)', mathers: 'Mathers (The Tarot, 1888)', ouspensky: 'Ouspensky (The Symbolism of the Tarot, 1913)' };
+const BOOK_SHORT = { waite: 'Waite', mathers: 'Mathers', ouspensky: 'Ouspensky' };
+function classicMean(c, o) {
+  const opts = [];
+  for (const src of ['waite', 'mathers']) {
+    const m = c.cmean[src]; if (!m) continue;
+    const k = o === 'u' ? 'up' : 'rev', x = o === 'u' ? 'extra_up' : 'extra_rev';
+    if (m[k]) opts.push({ src, t: m[k] });
+    if (m[x] && m[x].length > 12) opts.push({ src, t: m[x], extra: true });
+  }
+  return opts.length ? pick(opts) : null;
+}
 const deMask = t => t.replace(/\[this card\]/g, 'this card').replace(/\[This card\]/g, 'This card');
 
 const TYPES = {
@@ -188,6 +200,60 @@ const TYPES = {
       return { stem: `Which classical element does the book assign to ${c.name}?`, options: els, answer: els.indexOf(c.element), art: 'card', artO: 'u', fixed: true };
     }
   },
+  /* ---- from the public-domain classics ---- */
+  classicMeaning: {
+    label: 'Waite & Mathers meaning → card', desc: 'A divinatory meaning from Waite (1910) or Mathers (1888): name the card', group: 'classic',
+    make(c, o) {
+      const m = classicMean(c, o); if (!m) return null;
+      const sims = similar(c, 6);
+      const { options, answer } = mkOpts(c.name, sims.map(x => x.name));
+      return { stem: `${BOOK[m.src]} gives this ${O(o).toLowerCase()} meaning${m.extra ? ' (from his “additional meanings”)' : ''}. Which card is it?`, quote: m.t, options, answer, art: 'back', artO: o, csrc: m };
+    }
+  },
+  classicPick: {
+    label: 'Card → Waite & Mathers meaning', desc: 'Pick the old masters’ meaning for a card (its own opposite orientation is a trap)', group: 'classic',
+    make(c, o) {
+      const src = pick(['waite', 'mathers'].filter(x => c.cmean[x] && c.cmean[x][o === 'u' ? 'up' : 'rev']));
+      if (!src) return null;
+      const k = o === 'u' ? 'up' : 'rev', right = c.cmean[src][k];
+      const trap = c.cmean[src][o === 'u' ? 'rev' : 'up'];
+      const ds = [trap, ...similar(c, 6).map(x => x.cmean[src] && x.cmean[src][Math.random() < .75 ? k : (k === 'up' ? 'rev' : 'up')])].filter(Boolean);
+      if (ds.length < 3) return null;
+      const { options, answer } = mkOpts(right, ds);
+      return { stem: `According to ${BOOK[src]}, what does the ${c.name} mean ${O(o).toLowerCase()}?`, options, answer, art: 'card', artO: o, csrc: { src, t: right } };
+    }
+  },
+  classicPassage: {
+    label: 'Classic passage → card', desc: 'Waite’s and Mathers’ card descriptions and Ouspensky’s visions: name the card', group: 'classic',
+    upOnly: true,
+    make(c) {
+      if (!c.cbank.length) return null;
+      const b = pick(c.cbank);
+      const sims = similar(c, 6);
+      const { options, answer } = mkOpts(c.name, sims.map(x => x.name));
+      const what = b.k === 'vision' ? 'In this vision from' : 'In this description from';
+      return { stem: `${what} ${BOOK[b.s]}, which card is it?`, quote: b.t, options, answer, art: 'back', artO: 'u', csrc: { src: b.s, t: b.t } };
+    }
+  },
+  classicNames: {
+    label: 'Old names & Hebrew letters', desc: 'Mathers’ Italian and French names and Hebrew letters for the Major Arcana', group: 'classic',
+    upOnly: true, majorOnly: true,
+    make(c) {
+      const M = c.classic && c.classic.mathers; if (c.arcana !== 'Major' || !M) return null;
+      const f = pick(['italian', 'french', 'hebrew'].filter(x => M[x]));
+      if (!f) return null;
+      if (Math.random() < .5) {
+        const sims = similar(c, 6);
+        const { options, answer } = mkOpts(c.name, sims.map(x => x.name));
+        const what = f === 'hebrew' ? `the Hebrew letter ${M[f]}` : `the ${f === 'italian' ? 'Italian' : 'French'} name “${M[f]}”`;
+        return { stem: `Mathers (1888) gives ${what}. Which Major Arcana card is it?`, options, answer, art: 'back', artO: 'u' };
+      }
+      const ds = similar(c, 6).map(x => x.classic && x.classic.mathers && x.classic.mathers[f]);
+      const { options, answer } = mkOpts(M[f], ds);
+      const what = f === 'hebrew' ? 'Hebrew letter' : (f === 'italian' ? 'Italian' : 'French') + ' name';
+      return { stem: `Which ${what} does Mathers give for ${c.name}?`, options, answer, art: 'card', artO: 'u' };
+    }
+  },
 };
 const SUIT_FIELDS = ['Classical Element','Fundamental Energy','Astrological Signs','Animal Symbolism','Success Factor','Prevailing Character Traits','Personal Issue Attribution','Quality','Season','Cardinal Direction','Moon Phase','Social Hierarchy','Armament','Angel Representative','Gospel','Activating Colors','Activating Minerals'];
 TYPES.suit = {
@@ -206,6 +272,7 @@ TYPES.suit = {
   }
 };
 const TYPE_IDS = Object.keys(TYPES);
+if (prefs.types && !prefs.classicAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => TYPES[id].group === 'classic')])]; prefs.classicAdded = true; store.set(K.prefs, prefs); }
 
 function makeQuestion(c, o, typeIds) {
   for (let tries = 0; tries < 12; tries++) {
@@ -286,10 +353,16 @@ function explain(q) {
     return `<p><b>Suit of ${esc(suit)}</b>: ${esc(t['Classical Element'])}, ${esc(t['Fundamental Energy'])}; ${esc(t['Season'])}, ${esc(t['Cardinal Direction'])}; signs ${esc(t['Astrological Signs'])}.</p><p><a href="#suit-${suit.toLowerCase()}">See the full ${esc(suit)} correspondence table</a></p>`;
   }
   const c = byId[q.card];
-  const src = q.src ? `<p><b>From the book (${O(q.o).toLowerCase()}):</b> “${esc(unmask(q.src, c))}”</p>` : '';
+  const src = q.src ? `<p><b>From Holistic Tarot (${O(q.o).toLowerCase()}):</b> “${esc(unmask(q.src, c))}”</p>` : q.csrc ? `<p><b>From ${esc(BOOK[q.csrc.src])}:</b> “${esc(unmask(q.csrc.t, c))}”</p>` : '';
+  const old = classicLine(c, q.o);
   const sum = `<p><b>${O(q.o)} in short:</b> ${esc(q.o === 'u' ? c.summary_upright : c.summary_reversed)}</p>`;
   const el = c.arcana === 'Major' ? `<p class="muted">Element: ${esc(c.element)} (${esc(c.polarity)})${c.numbers ? '; relevant number(s): ' + esc(c.numbers) : ''}.</p>` : `<p class="muted">Suit of ${esc(c.suit)}: element ${esc(c.element)}.</p>`;
-  return `${src}<div class="kwgrid"><div class="kw"><small>${esc(c.name)} — upright</small>${esc(kw(c, 'u'))}</div><div class="kw"><small>${esc(c.name)} — reversed</small>${esc(kw(c, 'r'))}</div></div>${sum}${el}<p><a href="#card-${c.id}">Read the full ${esc(c.name)} entry</a></p>`;
+  return `${src}<div class="kwgrid"><div class="kw"><small>${esc(c.name)} — upright</small>${esc(kw(c, 'u'))}</div><div class="kw"><small>${esc(c.name)} — reversed</small>${esc(kw(c, 'r'))}</div></div>${sum}${old}${el}<p><a href="#card-${c.id}">Read the full ${esc(c.name)} entry, with all four books</a></p>`;
+}
+function classicLine(c, o) {
+  const k = o === 'u' ? 'up' : 'rev';
+  const rows = ['waite', 'mathers'].filter(s => c.classic[s] && c.classic[s][k]).map(s => `<b>${BOOK_SHORT[s]}:</b> ${esc(c.classic[s][k])}`);
+  return rows.length ? `<p class="muted">${O(o)} in the classics — ${rows.join(' · ')}</p>` : '';
 }
 function answerLabel(q) {
   if (q.type === 'suit') return '';
@@ -331,11 +404,11 @@ function renderPractice() {
   <div class="setup">
     <div>
       <h2>Practice by card, suit and orientation</h2>
-      <p class="muted">Questions are drawn from the book’s keyword tables (Ch. 8) and the full Cyclopedia entries (Ch. 9). You get immediate feedback with the book’s wording after each answer. Minor Arcana is selected by default.</p>
+      <p class="muted">Questions are drawn from Wen’s keyword tables (Ch. 8) and Cyclopedia (Ch. 9), plus the public-domain classics: Waite’s <cite>Pictorial Key</cite>, Mathers’ <cite>The Tarot</cite> and Ouspensky’s <cite>Symbolism of the Tarot</cite>. You get immediate feedback with the book’s wording after each answer. Minor Arcana is selected by default.</p>
       <fieldset><legend>Cards</legend>${chipRow('scope', SCOPES.map(s => [s[0], s[1]]), prefs.scope)}</fieldset>
       <fieldset><legend>Orientation</legend>${chipRow('orient', ORIENTS, prefs.orient)}</fieldset>
       <fieldset><legend>Question types</legend>
-        ${TYPE_IDS.map(id => `<label class="check"><input type="checkbox" id="t-${id}" data-type="${id}" ${types.includes(id) ? 'checked' : ''}><span><b>${esc(TYPES[id].label)}</b><br><span class="muted">${esc(TYPES[id].desc)}</span></span></label>`).join('')}
+        ${[['wen', 'From Holistic Tarot (Wen)'], ['classic', 'From the classic texts (Waite, Mathers, Ouspensky)']].map(([g, title]) => `<p class="tgroup">${title}</p>` + TYPE_IDS.filter(id => (TYPES[id].group || 'wen') === g).map(id => `<label class="check"><input type="checkbox" id="t-${id}" data-type="${id}" ${types.includes(id) ? 'checked' : ''}><span><b>${esc(TYPES[id].label)}</b><br><span class="muted">${esc(TYPES[id].desc)}</span></span></label>`).join('')).join('')}
       </fieldset>
       <fieldset><legend>Session</legend>
         <div class="row">
@@ -589,6 +662,7 @@ function drawFlash() {
     <h2>${esc(c.name)}, ${O(o).toLowerCase()}</h2>
     ${f.shown ? `<div class="kw" style="font-size:19px;font-weight:600"><small>${O(o)} keywords</small>${esc(kw(c, o))}</div>
       <p style="margin-top:14px">${esc(o === 'u' ? c.summary_upright : c.summary_reversed)}</p>
+      ${classicLine(c, o)}
       <p class="muted"><b>Opposite orientation (${O(flip(o)).toLowerCase()}):</b> ${esc(kw(c, flip(o)))}</p>
       <p><a href="#card-${c.id}">Read the full entry</a></p>
       <div class="actions"><button class="btn" id="f-miss">Missed it (1)</button><button class="btn primary" id="f-got">Knew it (2)</button></div>`
@@ -630,7 +704,7 @@ function renderLibrary(h) {
     </div><div id="lib-detail"></div></div>`;
   const list = () => {
     const q = libQuery.trim().toLowerCase();
-    const hit = c => !q || [c.name, kw(c, 'u'), kw(c, 'r'), c.imagery, ...c.upright, ...c.reversed].join(' ').toLowerCase().includes(q);
+    const hit = c => !q || [c.name, kw(c, 'u'), kw(c, 'r'), c.imagery, ...c.upright, ...c.reversed, classicText(c)].join(' ').toLowerCase().includes(q);
     const groups = [['Major Arcana', C.filter(c => c.arcana === 'Major')], ...SUITS.map(s => [s, C.filter(c => c.suit === s)])];
     document.getElementById('lib-list').innerHTML = groups.map(([g, cs]) => {
       const hits = cs.filter(hit); if (!hits.length) return '';
@@ -642,6 +716,29 @@ function renderLibrary(h) {
   list();
   document.getElementById('lib-q').oninput = e => { libQuery = e.target.value; list(); if (sel) drawDetail(sel); };
   if (suitSel) drawSuit(suitSel); else drawDetail(sel);
+}
+function classicText(c) {
+  const k = c.classic, out = [];
+  for (const s of ['waite', 'mathers', 'ouspensky']) if (k[s]) for (const v of Object.values(k[s])) out.push(v);
+  return out.join(' ');
+}
+function chunkText(t, n = 4) {
+  const ss = t.match(/[^.!?]+[.!?]+["”’]?\s*|[^.!?]+$/g) || [t], out = [];
+  for (let i = 0; i < ss.length; i += n) out.push(ss.slice(i, i + n).join('').trim());
+  return out;
+}
+function classicSections(c) {
+  const k = c.classic, W = k.waite, M = k.mathers, U = k.ouspensky;
+  const row = (label, t) => t ? `<p><b>${label}:</b> ${hl(t)}</p>` : '';
+  const q = libQuery.trim().toLowerCase();
+  const open = q && classicText(c).toLowerCase().includes(q) ? ' open' : '';
+  let h = '';
+  if (W) h += `<details class="classic"${open}><summary>A. E. Waite, <cite>The Pictorial Key to the Tarot</cite> (1910)</summary>
+    ${W.desc ? `<p><em>${hl(W.desc)}</em></p>` : ''}${row('Divinatory meaning', W.up)}${row('Reversed', W.rev || (c.id === 'cups-two' ? '(Waite gives no reversed meaning for this card.)' : ''))}${row('Additional meaning', W.extra_up)}${row('Additional, reversed', W.extra_rev)}</details>`;
+  if (M) h += `<details class="classic"${open}><summary>S. L. MacGregor Mathers, <cite>The Tarot</cite> (1888)</summary>
+    ${M.italian ? `<p class="muted">Italian: ${hl(M.italian)} · French: ${hl(M.french)} · Hebrew letter: ${hl(M.hebrew)}</p>` : ''}${M.desc ? `<p><em>${hl(M.desc)}</em></p>` : ''}${row('Meaning', M.up)}${row('Reversed', M.rev || (c.id === 'swords-three' ? '(blank in the source text)' : ''))}</details>`;
+  if (U) h += `<details class="classic"${open}><summary>P. D. Ouspensky, <cite>The Symbolism of the Tarot</cite> (1913)</summary>${chunkText(U.text).map(p => `<p>${hl(p)}</p>`).join('')}</details>`;
+  return h ? `<section><h3>In the classic texts</h3>${h}</section>` : '';
 }
 function hl(text) {
   const q = libQuery.trim();
@@ -664,6 +761,7 @@ function drawDetail(c) {
     <section><h3>Imagery</h3><p><em>${hl(c.imagery)}</em></p></section>
     <section><h3>Upright meaning</h3>${paras(c.upright).map(p => `<p>${hl(p)}</p>`).join('')}</section>
     <section><h3>Reversed meaning</h3>${paras(c.reversed).map(p => `<p>${hl(p)}</p>`).join('')}</section>
+    ${classicSections(c)}
     <div class="actions"><button class="btn primary" id="lib-drill">Quiz me on this card</button>${navLinks(c)}</div>
   </div></div>`;
   document.getElementById('lib-drill').onclick = () => { location.hash = '#practice'; startPractice([[c, 'u'], [c, 'r'], [c, 'r'], [c, 'u'], [c, 'r'], [c, 'u'], [c, 'r'], [c, 'u']]); };
