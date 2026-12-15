@@ -181,7 +181,7 @@ for c in out_cards:
                 pairs.append(dict(a=c['id'], b=other, kind=mm.group(1), o=orient, t=text))
 print('compare pairs', len(pairs))
 import patterns as PT
-patterns_data = dict(general=PT.GENERAL, numbers=PT.NUMBERS, court_general=PT.COURT_GENERAL, courts=PT.COURTS)
+patterns_data = dict(suit_sig=PT.SUIT_SIG, major_sig=PT.MAJOR_SIG, spreads=PT.SPREADS, general=PT.GENERAL, numbers=PT.NUMBERS, court_general=PT.COURT_GENERAL, courts=PT.COURTS)
 
 data = dict(pairs=pairs, patterns=patterns_data, books={
   'wen': 'Benebell Wen, Holistic Tarot (2015)',

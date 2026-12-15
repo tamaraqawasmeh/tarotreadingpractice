@@ -54,3 +54,49 @@ COURTS = {
  'King':   dict(element='Fire', story='domains', role='Manhood, masculinity, and authority.',
                three='High Honor', four='Important Meeting', many='Two or more kings: for a man, competition or confrontations; for a woman, a conference or networking opportunity.'),
 }
+
+# ---- chapter 15: the spread landscape ----
+SUIT_SIG = {
+ 'Wands': dict(short='Focus on work, career, and motivations', text='Motivations. Growth. Energy. Entrepreneurship. Career or work. The element of Fire is pertinent. Reflect on the symbolic representations of the lion in the matter at hand.'),
+ 'Cups': dict(short='Focus on emotions and relationships', text='Sensitivity. Emotions. Love. Sentimentality. Interpersonal relationships. The element of Water is pertinent. Emotions are intensified in the Seeker’s situation.'),
+ 'Swords': dict(short='The intellectual realm, with a warning of destruction or loss', text='Intellectualism. Ambition. Destructive forces. Aggression. Ferocity. Loss. Disappointment. The element of Air is pertinent. There may be trouble and losses ahead.'),
+ 'Pentacles': dict(short='Material matters and finances', text='Material matters. Finances. Wealth. Business. Money. Material gains. Material pleasures. Hard work and industriousness. The element of Earth is pertinent. The Seeker’s focus right now is on business, wealth, or material matters.'),
+}
+MAJOR_SIG = dict(short='The matter is of great significance: decisions now have a profound effect, or powerful external forces are at play',
+ text='There are two main interpretations when Major Arcana cards dominate a spread. The first: be cautious, the decisions the Seeker makes now will have a profound and permanent effect on the future. The second: powerful natural or external forces are at play and the Seeker may have little control over what happens, though there is always full control over how the problems are handled. Which Major Arcana cards appear will determine which interpretation to use.')
+
+# ---- chapter 14: spreads (Wen’s position meanings). x = column, y = row in half-card steps (a card spans 2) ----
+SPREADS = [
+ dict(id='one', name='One card', note='Strikes at the heart of the matter. Suited to yes or no questions, but don’t rely only on upright = yes, reversed = no.',
+      cols=1, rows=2, pos=[dict(n=1, name='The answer', desc='The heart of the matter: the dominant force or energies in the situation, and what the Seeker should pay attention to.', x=1, y=1)]),
+ dict(id='three', name='Three cards: past, present, future', note='Wen draws the present first, so Card 1 is always the present. Read the three like the acts of a play: Card 2 is Act I, Card 1 Act II, Card 3 Act III.',
+      cols=3, rows=2, pos=[dict(n=1, name='Present', desc='The present situation.', x=2, y=1),
+                          dict(n=2, name='Past', desc='Past influences on the present matter.', x=1, y=1),
+                          dict(n=3, name='Future', desc='The most likely future outcome.', x=3, y=1)]),
+ dict(id='mbs', name='Three cards: mind, body, spirit', note='The three cards read left to right as mind, body, and spirit.',
+      cols=3, rows=2, pos=[dict(n=1, name='Body', desc='Actions and conduct, or the physical world.', x=2, y=1),
+                          dict(n=2, name='Mind', desc='The intellectual movement within the Seeker: thoughts and attitudes.', x=1, y=1),
+                          dict(n=3, name='Spirit', desc='The cards’ spiritual guidance for the Seeker’s situation.', x=3, y=1)]),
+ dict(id='four', name='Four cards', note='Cards 1 and 2 form a cross at the center.',
+      cols=3, rows=2, pos=[dict(n=1, name='Heart of the matter', desc='The current state, or the “heart of the matter.”', x=2, y=1),
+                          dict(n=2, name='Challenge', desc='The challenge or obstacle that must be faced, or what is immediately ahead as a result of Card 1.', x=2, y=1, cross=True),
+                          dict(n=3, name='Past', desc='Past influences on the present situation.', x=1, y=1),
+                          dict(n=4, name='Outcome', desc='The most likely future outcome, or the “answer” card.', x=3, y=1)]),
+ dict(id='cross', name='Simple Cross', note='A versatile, easy-to-read spread that Wen calls indispensable for novices.',
+      cols=3, rows=6, pos=[dict(n=1, name='Heart of the matter', desc='The current state, or the “heart of the matter.”', x=2, y=3),
+                          dict(n=2, name='Roots', desc='The roots or foundation, which may include past experiences or events.', x=2, y=5),
+                          dict(n=3, name='Past', desc='Past influences on the present situation.', x=1, y=3),
+                          dict(n=4, name='Speculative', desc='Objectives, aspirations, or higher issues that need to be considered.', x=2, y=1),
+                          dict(n=5, name='Outcome', desc='The most likely future outcome.', x=3, y=3)]),
+ dict(id='celtic', name='Celtic Cross', note='Wen’s version follows Eden Gray’s Keltic Cross order: foundation and past first, then on into the future.',
+      cols=4, rows=8, pos=[dict(n=1, name='Heart of the matter', desc='The current state, or “heart of the matter”: the current state of mind of the person you are reading for.', x=2, y=3),
+                          dict(n=2, name='Obstacles', desc='Obstacles faced, or immediate challenges ahead. It could also indicate reinforcing factors causing the Seeker’s troubles.', x=2, y=3, cross=True),
+                          dict(n=3, name='Roots', desc='The roots or foundation: past experiences or events that anchor or hold down the present.', x=2, y=5),
+                          dict(n=4, name='Past', desc='Past influences on the present situation.', x=1, y=3),
+                          dict(n=5, name='Speculative', desc='Objectives, aspirations, or higher issues that need to be considered. It may represent the ideal.', x=2, y=1),
+                          dict(n=6, name='Future', desc='The most likely future outcome.', x=3, y=3),
+                          dict(n=7, name='Self', desc='The Seeker’s own attitudes toward the current situation, or the energies the Seeker brings to it.', x=4, y=7),
+                          dict(n=8, name='Environment', desc='The Seeker’s position in society, among friends, or the external influences on the matter.', x=4, y=5),
+                          dict(n=9, name='Hopes and fears', desc='Hopes and fears, such as internal conflicts affecting the present situation.', x=4, y=3),
+                          dict(n=10, name='Final outcome', desc='The result of the combined forces of the other cards: the final outcome based on their energies, forces, and influences.', x=4, y=1)]),
+]

@@ -108,6 +108,36 @@ function maskOwn(t, c) {
     .replace(/\[this card\](?:,? \[this card\])+/g, '[this card]')
     .replace(/(^|[.?!]\s+)\[this card\]/g, '$1[This card]');
 }
+const TOPICS = {
+  love: { label: 'love and relationships', re: /\b(romance|romantic|love|relationships?|lovers?|marriage|dating|spouse)\b/i },
+  career: { label: 'career and work', re: /\b(career|job|profession\w*|business|workplace|employment|colleagues?)\b/i },
+  money: { label: 'money and finances', re: /\b(finances|financial|money|investments?|income|debts?)\b/i },
+  health: { label: 'health and wellness', re: /\b(health|illness|medical|disease|wellness)\b/i },
+};
+const topicOf = t => { const h = Object.keys(TOPICS).filter(k => TOPICS[k].re.test(t)); return h.length === 1 ? h[0] : null; };
+const topicLines = (c, o, topic) => bank(c, o).filter(x => x.t.length >= 45 && x.t.length <= 260 && topicOf(x.t) === topic && !/\b(Page|Knight|Queen|King|Key \d)/.test(x.t) && /\b(Seeker|indicates?|indicating|suggests?|suggesting|represents?|could|may|might|urges?|warns?|signals?|signif(y|ies)|means)\b/.test(x.t)).map(x => x.t);
+// Wen ch. 15: read the overall landscape of a spread. cards = [[card, o], ...]
+function landscape(cards) {
+  const out = [], n = cards.length;
+  if (n < 3) return out;
+  const majors = cards.filter(([c]) => c.arcana === 'Major').length;
+  if (majors > n / 2) out.push({ k: 'major', title: `Major Arcana dominate (${majors} of ${n})`, text: PT.major_sig.text, short: PT.major_sig.short });
+  for (const su of SUITS) { const m = cards.filter(([c]) => c.suit === su).length; if (m >= 3 && m > n / 3 && m >= Math.max(...SUITS.filter(x => x !== su).map(x => cards.filter(([c]) => c.suit === x).length)) + 1) out.push({ k: 'suit', v: su, title: `A majority of ${su} (${m} of ${n})`, text: PT.suit_sig[su].text, short: PT.suit_sig[su].short }); }
+  for (const r of RANKS) { const m = cards.filter(([c]) => c.rank === r).length; if (m >= 3) { const src = PT.numbers[r] || PT.courts[r], f = m >= 4 ? 'four' : 'three'; out.push({ k: 'kind', v: r, f, title: `${m >= 4 ? 'Four' : 'Three'} ${plural(r)}`, text: src[f], short: src[f] }); } }
+  const courts = cards.filter(([c]) => c.court).length;
+  if (courts >= 3 && courts > n / 3) out.push({ k: 'court', title: `Many court cards (${courts})`, text: PT.court_general, short: 'Strong personalities in the Seeker’s life are of influence' });
+  const pips = cards.filter(([c]) => isPip(c)), idx = c => RANKS.indexOf(c.rank);
+  if (pips.length >= 3) {
+    const low = pips.filter(([c]) => idx(c) <= 3).length, high = pips.filter(([c]) => idx(c) >= 5).length, fives = pips.filter(([c]) => c.rank === 'Five').length;
+    if (fives >= 2 && fives >= pips.length / 3) out.push({ k: 'stage', v: 2, title: `A prevalence of Fives (${fives})`, text: PT.general[2], short: 'Uncertainty, possible unexpected changes, and other shifts to come' });
+    else if (low >= pips.length * .75) out.push({ k: 'stage', v: 0, title: 'Mostly low numbers (Aces to Fours)', text: PT.general[0], short: 'The matter is in its early stages of development' });
+    else if (high >= pips.length * .75) out.push({ k: 'stage', v: 1, title: 'Mostly high numbers (Sixes to Tens)', text: PT.general[1], short: 'The matter has progressed for some time; issues are cropping up that demand diligence' });
+  }
+  const rev = cards.filter(([, o]) => o === 'r').length;
+  out.push({ k: 'info', title: `${rev} of ${n} reversed`, text: rev > n / 2 ? 'Most cards are reversed: weigh how the reversals weaken, block or turn inward the energies of the upright meanings.' : 'Most cards are upright.' });
+  return out;
+}
+const miniSpread = cards => `<div class="minispread">${cards.map(([c, o]) => cardSVG(c, o)).join('')}</div>`;
 function numberLine(c) {
   if (c.arcana !== 'Minor') return '';
   if (c.court) { const R = PT.courts[c.rank]; return `<p class="muted"><b>${plural(c.rank)}</b> represent our ${esc(R.story)} · Golden Dawn element ${esc(R.element)}, so the ${esc(c.name)} is ${esc(R.element)} of ${esc(c.element)}. <a href="#patterns">Patterns</a></p>`; }
@@ -356,6 +386,88 @@ const TYPES = {
       return { stem: `Both cards are drawn ${O(o).toLowerCase()}. Which one has ${kind.includes('keywords') ? 'these' : 'this'} ${kind}?`, quote, options: opts.map(x => x.name), answer: opts.indexOf(c), art: 'pair', artO: o, other: other.id, fixed: true, src: kind.includes('meaning') ? quote : null };
     }
   },
+  /* ---- scenarios ---- */
+  scenarioTopic: {
+    label: 'Seeker scenarios', desc: 'A Seeker asks about love, career, money or health: pick Wen’s reading that fits the card drawn', group: 'scenario',
+    ok: c => ['u', 'r'].some(o => Object.keys(TOPICS).some(t => topicLines(c, o, t).length)),
+    make(c, o) {
+      const ts = Object.keys(TOPICS).filter(t => topicLines(c, o, t).length);
+      if (!ts.length) return null;
+      const t = pick(ts), right = pick(topicLines(c, o, t));
+      const ds = [...topicLines(c, flip(o), t), ...similar(c, 12).flatMap(x => topicLines(x, o, t).concat(topicLines(x, flip(o), t)))].filter(x => x !== right);
+      const trap = topicLines(c, flip(o), t);
+      let pool = [...new Set(ds.map(deMask))].filter(x => x !== deMask(right) && !trap.map(deMask).includes(x));
+      if (pool.length < 3) pool = [...new Set([...pool, ...shuffle(C).flatMap(x => x.id === c.id ? [] : topicLines(x, o, t)).map(deMask)])].filter(x => x !== deMask(right));
+      const RV = /\b(in reverse|reversed|reversal)\b/i, same = x => RV.test(x) === RV.test(right);
+      pool = shuffle(pool).sort((x, y) => same(y) - same(x));
+      const tr = trap.map(deMask).filter(same);
+      const pickD = [...new Set(shuffle(tr).slice(0, 1).concat(pool))].slice(0, 3);
+      if (pickD.length < 3) return null;
+      const { options, answer } = mkOpts(deMask(right), pickD);
+      const who = pick(['A friend', 'A coworker', 'A Seeker', 'Your sister', 'A client']);
+      return { stem: `${who} asks about ${TOPICS[t].label}. You draw ${theName(c)}, ${O(o).toLowerCase()}. Which of Wen’s readings fits?`, options, answer, art: 'card', artO: o, src: right };
+    }
+  },
+  landscapeQ: {
+    label: 'Read the spread landscape', desc: 'A dealt spread with a pattern (suit majority, Major Arcana, three of a kind, low or high numbers): what does Wen say it suggests?', group: 'scenario',
+    free: true,
+    make() {
+      const kind = pick(['suit', 'major', 'kind', 'kind', 'stage', 'court']);
+      const pips = C.filter(isPip), courtsC = C.filter(c => c.court), majorsC = C.filter(c => c.arcana === 'Major');
+      const ro = () => Math.random() < .35 ? 'r' : 'u';
+      let cards = [], right, ds;
+      const used = new Set(), take = c => { used.add(c.id); used.add('rank:' + c.rank); return c; };
+      const fresh = pool => shuffle(pool).find(c => !used.has(c.id) && (c.arcana === 'Major' || !used.has('rank:' + c.rank)));
+      if (kind === 'suit') {
+        const su = pick(SUITS), others = SUITS.filter(x => x !== su);
+        for (let i = 0; i < 3; i++) cards.push(take(fresh(pips.filter(c => c.suit === su))));
+        cards.push(take(fresh(pips.filter(c => c.suit === others[0]))), take(fresh(majorsC)));
+        right = PT.suit_sig[su].short; ds = others.map(x => PT.suit_sig[x].short);
+      } else if (kind === 'major') {
+        for (let i = 0; i < 4; i++) cards.push(take(fresh(majorsC)));
+        cards.push(take(fresh(pips)));
+        right = PT.major_sig.short; ds = SUITS.slice(0, 3).map(x => PT.suit_sig[x].short);
+      } else if (kind === 'kind') {
+        const r = pick(RANKS), m = Math.random() < .5 ? 3 : 4, src = PT.numbers[r] ? PT.numbers : PT.courts, f = m === 4 ? 'four' : 'three';
+        shuffle(SUITS).slice(0, m).forEach(su => cards.push(C.find(c => c.suit === su && c.rank === r)));
+        used.add('rank:' + r); cards.forEach(c => used.add(c.id));
+        while (cards.length < 6) cards.push(take(fresh(Math.random() < .5 ? majorsC : pips)));
+        right = src[r][f];
+        ds = [src[r][f === 'four' ? 'three' : 'four'], ...shuffle(Object.keys(src).filter(x => x !== r)).slice(0, 3).map(x => src[x][f])];
+      } else if (kind === 'stage') {
+        const v = rnd(3), pool = v === 0 ? pips.filter(c => RANKS.indexOf(c.rank) <= 3) : v === 1 ? pips.filter(c => RANKS.indexOf(c.rank) >= 5) : null;
+        if (v === 2) { shuffle(SUITS).slice(0, 2).forEach(su => cards.push(take(C.find(c => c.suit === su && c.rank === 'Five')))); used.delete('rank:Five'); cards.push(take(fresh(pips.filter(c => c.rank !== 'Five' && c.suit !== cards[0].suit)))); cards.push(take(fresh(majorsC))); }
+        else { const su = shuffle(SUITS); for (let i = 0; i < 4; i++) { const c = shuffle(pool).find(x => !used.has(x.id) && !used.has('rank:' + x.rank) && x.suit === su[i]); cards.push(take(c)); } }
+        const L = ['The matter is in its early stages of development', 'The matter has progressed for some time; issues are cropping up that demand diligence', 'Uncertainty, possible unexpected changes, and other shifts to come'];
+        right = L[v]; ds = [...L.filter((_, i) => i !== v), 'Strong personalities in the Seeker’s life are of influence'];
+      } else {
+        const ranks = shuffle(['Page', 'Knight', 'Queen', 'King']).slice(0, 3), sus = shuffle(SUITS);
+        ranks.forEach((r, i) => cards.push(take(C.find(c => c.rank === r && c.suit === sus[i]))));
+        cards.push(take(fresh(pips.filter(c => c.suit === sus[3]))), take(fresh(majorsC)));
+        right = 'Strong personalities in the Seeker’s life are of influence'; ds = ['The matter is in its early stages of development', PT.major_sig.short, 'Uncertainty, possible unexpected changes, and other shifts to come'];
+      }
+      if (cards.some(c => !c)) return null;
+      const spread = shuffle(cards).map(c => [c, ro()]);
+      const { options, answer } = mkOpts(right, ds);
+      return { stem: 'Before reading the cards one by one, Wen looks at the landscape of the whole spread. What does this spread’s landscape suggest?', options, answer, art: 'spread', spread: spread.map(([c, o]) => [c.id, o]), area: 'Spreads & scenarios', key: 'scenario|landscape' };
+    }
+  },
+  spreadPos: {
+    label: 'Spread positions', desc: 'What each position means in Wen’s Four-card, Simple Cross and Celtic Cross spreads', group: 'scenario',
+    free: true,
+    make() {
+      const sp = pick(PT.spreads.filter(x => x.pos.length >= 4));
+      const P = pick(sp.pos);
+      const L = x => `Card ${x.n}: ${x.name}`;
+      const others = shuffle(sp.pos.filter(x => x !== P && x.desc !== P.desc)).slice(0, 3);
+      if (Math.random() < .5) {
+        const { options, answer } = mkOpts(L(P), others.map(L));
+        return { stem: `In Wen’s ${sp.name} spread, which position represents this?`, quote: P.desc, options, answer, art: 'layout', sp: sp.id, hi: null, ans: P.n, area: 'Spreads & scenarios', key: 'scenario|' + sp.id };
+      }
+      const { options, answer } = mkOpts(P.desc, others.map(x => x.desc));
+      return { stem: `In Wen’s ${sp.name} spread, what does Card ${P.n} (${P.name}) represent?`, options, answer, art: 'layout', sp: sp.id, hi: P.n, area: 'Spreads & scenarios', key: 'scenario|' + sp.id, fixed: false };
+    }
+  },
 };
 const SUIT_FIELDS = ['Classical Element','Fundamental Energy','Astrological Signs','Animal Symbolism','Success Factor','Prevailing Character Traits','Personal Issue Attribution','Quality','Season','Cardinal Direction','Moon Phase','Social Hierarchy','Armament','Angel Representative','Gospel','Activating Colors','Activating Minerals'];
 TYPES.suit = {
@@ -375,13 +487,14 @@ TYPES.suit = {
 };
 const TYPE_IDS = Object.keys(TYPES);
 if (prefs.types && !prefs.patternsAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => ['patterns', 'compare'].includes(TYPES[id].group))])]; prefs.patternsAdded = true; store.set(K.prefs, prefs); }
+if (prefs.types && !prefs.scenarioAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => TYPES[id].group === 'scenario')])]; prefs.scenarioAdded = true; store.set(K.prefs, prefs); }
 if (prefs.types && !prefs.classicAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => TYPES[id].group === 'classic')])]; prefs.classicAdded = true; store.set(K.prefs, prefs); }
 
 function makeQuestion(c, o, typeIds) {
   for (let tries = 0; tries < 12; tries++) {
     const t = pick(typeIds);
     const T = TYPES[t];
-    if (T.suitQ) { const q = T.make(); if (q) return Object.assign(q, { type: t }); continue; }
+    if (T.suitQ || T.free) { const q = T.make(); if (q) return Object.assign(q, { type: t }); continue; }
     if (T.majorOnly && c.arcana !== 'Major') continue;
     if (T.ok && !T.ok(c)) continue;
     const oo = T.upOnly ? 'u' : o;
@@ -446,6 +559,8 @@ function artFor(q) {
   if (q.art === 'back') return backSVG(q.artO);
   if (q.art === 'crop') return `<div class="crop${q.artO === 'r' ? ' rev' : ''}"><img src="cards/${byId[q.card].id}.jpg" alt="Card with its name hidden${q.artO === 'r' ? ', reversed' : ''}" width="350" height="600"></div>`;
   if (q.art === 'suit') return suitSVG(q.suit);
+  if (q.art === 'spread') return miniSpread(q.spread.map(([id, o]) => [byId[id], o]));
+  if (q.art === 'layout') return layoutHTML(PT.spreads.find(x => x.id === q.sp), null, q.hi, true);
   if (q.art === 'pair') { const a = byId[q.card], b = byId[q.other]; return `<div class="pairart">${[a, b].sort((x, y) => q.options.indexOf(x.name) - q.options.indexOf(y.name)).map(x => `<figure>${cardSVG(x, q.artO)}<figcaption>${esc(x.name)}</figcaption></figure>`).join('')}</div>`; }
   if (q.art === 'card') return cardSVG(byId[q.card], q.artO === 'hide' ? 'u' : q.artO) + (q.artO === 'hide' ? '<p class="muted" style="text-align:center;margin:.4em 0 0;font-size:14px">Orientation hidden</p>' : '');
   return '';
@@ -453,6 +568,14 @@ function artFor(q) {
 
 /* ---------- explanations ---------- */
 function explain(q) {
+  if (q.type === 'landscapeQ') {
+    const L = landscape(q.spread.map(([id, o]) => [byId[id], o])).filter(x => x.k !== 'info');
+    return L.map(x => `<p><b>${esc(x.title)}:</b> ${esc(x.text)}</p>`).join('') + `<p class="muted">From Wen’s chapter 15, “Consideration of the Spread Landscape.” Cards: ${q.spread.map(([id, o]) => esc(byId[id].name) + (o === 'r' ? ' (r)' : '')).join(', ')}.</p><p><a href="#spreads">Practice a spread</a></p>`;
+  }
+  if (q.type === 'spreadPos') {
+    const sp = PT.spreads.find(x => x.id === q.sp);
+    return `<p class="muted">${esc(sp.note)}</p><ol class="poslist">${sp.pos.slice().sort((a, b) => a.n - b.n).map(x => `<li${x.n === (q.hi || q.ans) ? ' class="hi"' : ''}><b>${esc(x.name)}:</b> ${esc(x.desc)}</li>`).join('')}</ol>`;
+  }
   if (q.type === 'suit') {
     const suit = q.suit || q.suitAns;
     const t = D.suits[suit].table;
@@ -475,13 +598,13 @@ function classicLine(c, o) {
   return rows.length ? `<p class="muted">${O(o)} in the classics — ${rows.join(' · ')}</p>` : '';
 }
 function answerLabel(q) {
-  if (q.type === 'suit') return '';
+  if (q.type === 'suit' || TYPES[q.type].free) return '';
   const c = byId[q.card];
   return `${c.name}, ${O(q.o).toLowerCase()}`;
 }
 
 /* ---------- router ---------- */
-const routes = { today: renderToday, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress };
+const routes = { today: renderToday, spreads: renderSpreads, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress };
 let cleanup = null;
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
@@ -519,7 +642,7 @@ function renderPractice() {
       <fieldset><legend>Cards</legend>${chipRow('scope', SCOPES.map(s => [s[0], s[1]]), prefs.scope)}</fieldset>
       <fieldset><legend>Orientation</legend>${chipRow('orient', ORIENTS, prefs.orient)}</fieldset>
       <fieldset><legend>Question types</legend>
-        ${[['wen', 'From Holistic Tarot (Wen)'], ['patterns', 'Number patterns (Wen)'], ['compare', 'Compare & contrast (Wen)'], ['classic', 'From the classic texts (Waite, Mathers, Ouspensky)']].map(([g, title]) => `<p class="tgroup">${title}</p>` + TYPE_IDS.filter(id => (TYPES[id].group || 'wen') === g).map(id => `<label class="check"><input type="checkbox" id="t-${id}" data-type="${id}" ${types.includes(id) ? 'checked' : ''}><span><b>${esc(TYPES[id].label)}</b><br><span class="muted">${esc(TYPES[id].desc)}</span></span></label>`).join('')).join('')}
+        ${[['wen', 'From Holistic Tarot (Wen)'], ['patterns', 'Number patterns (Wen)'], ['compare', 'Compare & contrast (Wen)'], ['scenario', 'Scenarios & spreads (Wen)'], ['classic', 'From the classic texts (Waite, Mathers, Ouspensky)']].map(([g, title]) => `<p class="tgroup">${title}</p>` + TYPE_IDS.filter(id => (TYPES[id].group || 'wen') === g).map(id => `<label class="check"><input type="checkbox" id="t-${id}" data-type="${id}" ${types.includes(id) ? 'checked' : ''}><span><b>${esc(TYPES[id].label)}</b><br><span class="muted">${esc(TYPES[id].desc)}</span></span></label>`).join('')).join('')}
       </fieldset>
       <fieldset><legend>Session</legend>
         <div class="row">
@@ -630,7 +753,7 @@ function buildExam() {
   };
   add(c => c.arcana === 'Major', 12);
   SUITS.forEach(s => add(c => c.suit === s, 11));
-  const types = TYPE_IDS.filter(t => t !== 'suit');
+  const types = TYPE_IDS.filter(t => t !== 'suit' && !TYPES[t].free);
   const qs = shuffle(plan).map(([c, o]) => makeQuestion(c, Math.random() < .5 ? 'u' : 'r', types));
   for (let i = 0; i < 4; i++) { let q; do { q = TYPES.suit.make(); } while (!q); qs.splice(rnd(qs.length), 0, Object.assign(q, { type: 'suit' })); }
   return { qs, ans: Array(qs.length).fill(null), flag: Array(qs.length).fill(false), cur: 0, start: Date.now(), mins: EXAM_SPEC.mins, done: false };
@@ -920,6 +1043,95 @@ function renderProgress() {
   };
 }
 
+/* ---------- spread practice ---------- */
+K.readings = 'ht.readings.v1';
+let reading = null;
+function layoutHTML(sp, cards, hi, small) {
+  // cards: null (blank slots) or array aligned with sp.pos of {c, o, up}
+  return `<div class="layout${small ? ' small' : ''}" style="grid-template-columns:repeat(${sp.cols},var(--cw));grid-template-rows:repeat(${sp.rows},calc(var(--cw) * .86))">${sp.pos.map((P, i) => {
+    const x = cards && cards[i];
+    const face = !x ? `<div class="slot">${P.n}</div>` : x.up ? cardSVG(x.c, x.o) : backSVG('');
+    return `<button type="button" class="pos${P.cross ? ' cross' : ''}${hi === P.n ? ' hi' : ''}${x && x.up ? ' up' : ''}" data-i="${i}" style="grid-column:${P.x};grid-row:${P.y} / span 2" aria-label="Card ${P.n}: ${esc(P.name)}${x && x.up ? ', ' + esc(x.c.name) + ' ' + O(x.o).toLowerCase() : ''}" ${small ? 'tabindex="-1"' : ''}>${face}<span class="pn">${P.n}</span></button>`;
+  }).join('')}</div>`;
+}
+function renderSpreads() {
+  if (reading) return drawReading();
+  const log = store.get(K.readings, []);
+  prefs.spread = prefs.spread || 'three';
+  if (prefs.reversals === undefined) prefs.reversals = true;
+  const sp = PT.spreads.find(x => x.id === prefs.spread);
+  view.innerHTML = `<div class="setup"><div>
+    <h2>Spread practice</h2>
+    <p class="muted">Deal a spread from Wen’s chapter 14, write your own reading for each position, then compare with the book. Finish by telling the whole story: Wen suggests starting with “This is a story about…”.</p>
+    <fieldset><legend>Spread</legend>${chipRow('sp', PT.spreads.map(x => [x.id, x.name]), prefs.spread)}</fieldset>
+    <p class="muted">${esc(sp.note)}</p>
+    <fieldset><legend>Reversals</legend>${chipRow('rv', [['on', 'Read with reversals'], ['off', 'Upright only']], prefs.reversals ? 'on' : 'off')}</fieldset>
+    <fieldset><legend>Question (optional)</legend>
+      <label for="r-topic" class="sr">Topic</label>
+      <select id="r-topic">${[['', 'General reading'], ...Object.entries(TOPICS).map(([k, v]) => [k, 'About ' + v.label])].map(([k, l]) => `<option value="${k}" ${prefs.rtopic === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <textarea id="r-q" rows="2" placeholder="e.g. What do I need to know about my new job?" aria-label="Question">${esc(prefs.rq || '')}</textarea>
+    </fieldset>
+    <div class="actions"><button class="btn primary" id="r-deal">Shuffle and deal</button></div>
+  </div><div class="panel"><h3>${esc(sp.name)}</h3>${layoutHTML(sp, null)}<ol class="poslist">${sp.pos.slice().sort((a, b) => a.n - b.n).map(x => `<li><b>${esc(x.name)}:</b> ${esc(x.desc)}</li>`).join('')}</ol></div></div>
+  ${log.length ? `<section class="panel journal"><h3>Past readings</h3>${log.slice().reverse().slice(0, 40).map(r => { const S = PT.spreads.find(x => x.id === r.sp); return `<details><summary><span>${esc(new Date(r.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span> <b>${esc(S.name)}</b>${r.q ? ` · ${esc(r.q)}` : ''}</summary>
+      ${miniSpread(r.cards.map(([id, o]) => [byId[id], o]))}
+      <ol class="poslist">${S.pos.map((P, i) => [P, i]).sort((a, b) => a[0].n - b[0].n).map(([P, i]) => `<li><b>${esc(P.name)}:</b> ${esc(byId[r.cards[i][0]].name)}${r.cards[i][1] === 'r' ? ', reversed' : ''}${r.notes[i] ? ` — <em>${esc(r.notes[i])}</em>` : ''}</li>`).join('')}</ol>
+      ${r.story ? `<p><b>Story:</b> ${esc(r.story)}</p>` : ''}</details>`; }).join('')}</section>` : ''}`;
+  view.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { prefs.spread = b.dataset.sp; savePrefs(); renderSpreads(); });
+  view.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => { prefs.reversals = b.dataset.rv === 'on'; savePrefs(); renderSpreads(); });
+  document.getElementById('r-topic').onchange = e => { prefs.rtopic = e.target.value; savePrefs(); };
+  document.getElementById('r-q').oninput = e => { prefs.rq = e.target.value; savePrefs(); };
+  document.getElementById('r-deal').onclick = () => {
+    const deck = shuffle(C);
+    reading = { sp: sp.id, q: prefs.rq || '', topic: prefs.rtopic || '', t: Date.now(), cards: sp.pos.map((_, i) => ({ c: deck[i], o: prefs.reversals && Math.random() < .5 ? 'r' : 'u', up: false, shown: false, note: '' })), story: '', land: false, saved: false };
+    drawReading();
+  };
+}
+function drawReading() {
+  const r = reading, sp = PT.spreads.find(x => x.id === r.sp);
+  const allUp = r.cards.every(x => x.up);
+  const order = sp.pos.map((P, i) => [P, i]).sort((a, b) => a[0].n - b[0].n);
+  view.innerHTML = `<div class="reading"><div class="readhead"><h2>${esc(sp.name)}</h2>${r.q || r.topic ? `<p class="muted">${r.topic ? `About ${esc(TOPICS[r.topic].label)}. ` : ''}${esc(r.q)}</p>` : ''}</div>
+    <div class="readgrid"><div class="panel layoutwrap">${layoutHTML(sp, r.cards)}
+      <div class="actions">${allUp ? '' : '<button class="btn" id="r-all">Turn all cards</button>'}<button class="btn" id="r-new">New spread</button></div>
+      <p class="muted">Tap a card to turn it over.</p></div>
+    <div class="positions">${order.map(([P, i]) => { const x = r.cards[i]; return `<section class="panel posbox" id="pb-${i}"><h3><span class="tag">${P.n}</span> ${esc(P.name)}</h3><p class="muted">${esc(P.desc)}</p>
+      ${!x.up ? '<p><em>Face down.</em></p>' : `<p><b>${esc(x.c.name)}, ${O(x.o).toLowerCase()}</b></p>
+        <textarea data-note="${i}" rows="2" placeholder="Your reading of this card in this position…">${esc(x.note)}</textarea>
+        ${x.shown ? bookFor(x, r.topic) : `<button class="btn" data-show="${i}">Show the book</button>`}`}</section>`; }).join('')}</div></div>
+    ${allUp ? `<section class="panel"><h3>The whole story</h3>
+      <label for="r-story">Tie the cards together. Wen suggests starting with “This is a story about…”.</label>
+      <textarea id="r-story" rows="4" placeholder="This is a story about…">${esc(r.story)}</textarea>
+      ${r.land ? `<h3>The spread landscape</h3>${landscape(r.cards.map(x => [x.c, x.o])).map(x => `<p><b>${esc(x.title)}:</b> ${esc(x.text)}</p>`).join('') || '<p class="muted">No strong pattern in this spread.</p>'}<p class="muted">From Wen’s chapter 15. Look at the landscape before reading card by card next time.</p>`
+        : '<div class="actions"><button class="btn" id="r-land">Show the spread landscape</button></div>'}
+      <div class="actions"><button class="btn primary" id="r-save">${r.saved ? 'Saved ✓' : 'Save this reading'}</button><button class="btn" id="r-quiz">Quiz me on these cards</button></div>
+    </section>` : ''}</div>`;
+  const keep = () => { const y = window.scrollY; drawReading(); window.scrollTo({ top: y }); };
+  view.querySelectorAll('.layout .pos').forEach(b => b.onclick = () => { const x = r.cards[+b.dataset.i]; if (!x.up) { x.up = true; keep(); document.getElementById('pb-' + b.dataset.i)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } else document.getElementById('pb-' + b.dataset.i)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+  view.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { r.cards[+b.dataset.show].shown = true; keep(); });
+  view.querySelectorAll('[data-note]').forEach(t => t.oninput = () => { r.cards[+t.dataset.note].note = t.value; r.saved = false; });
+  const el = id => document.getElementById(id);
+  if (el('r-all')) el('r-all').onclick = () => { r.cards.forEach(x => x.up = true); keep(); };
+  el('r-new').onclick = () => { reading = null; renderSpreads(); };
+  if (el('r-story')) el('r-story').oninput = e => { r.story = e.target.value; r.saved = false; };
+  if (el('r-land')) el('r-land').onclick = () => { r.land = true; keep(); };
+  if (el('r-save')) el('r-save').onclick = () => {
+    const log = store.get(K.readings, []);
+    const rec = { t: r.t, sp: r.sp, q: (r.topic ? `[${r.topic}] ` : '') + r.q, cards: r.cards.map(x => [x.c.id, x.o]), notes: r.cards.map(x => x.note), story: r.story };
+    const i = log.findIndex(x => x.t === r.t); if (i >= 0) log[i] = rec; else log.push(rec);
+    store.set(K.readings, log.slice(-100)); r.saved = true; keep();
+  };
+  if (el('r-quiz')) el('r-quiz').onclick = () => { const pairs = r.cards.map(x => [x.c, x.o]); location.hash = '#practice'; startPractice(shuffle([...pairs, ...pairs])); };
+}
+function bookFor(x, topic) {
+  const c = x.c, o = x.o;
+  const tl = topic ? topicLines(c, o, topic) : [];
+  return `<div class="book"><div class="kw"><small>${O(o)} keywords</small>${esc(kw(c, o))}</div>
+    <p>${esc(o === 'u' ? c.summary_upright : c.summary_reversed)}</p>
+    ${tl.length ? `<p><b>On ${esc(TOPICS[topic].label)}:</b> ${tl.slice(0, 2).map(t => esc(unmask(t, c))).join(' ')}</p>` : ''}
+    ${numberLine(c)}${classicLine(c, o)}<p><a href="#card-${c.id}">Full entry</a></p></div>`;
+}
+
 /* ---------- patterns ---------- */
 const thumb = (c, o = 'u') => `<a class="thumb" href="#card-${c.id}">${cardSVG(c, o)}<span>${esc(c.name)}</span></a>`;
 let patTab = 'numbers';
@@ -1019,6 +1231,6 @@ function historyHTML(past, days, fmtDay) {
   </section>`;
 }
 
-window.__tarot = { makeQuestion, TYPES, C, buildExam, maskOwn, PAIRS }; // handy for debugging in the console
+window.__tarot = { makeQuestion, TYPES, C, buildExam, maskOwn, PAIRS, landscape, topicLines }; // handy for debugging in the console
 route();
 }
