@@ -182,3 +182,35 @@ details.classic{border:1px solid var(--line);border-radius:10px;padding:10px 14p
 details.classic summary{cursor:pointer;font-weight:600}
 details.classic[open] summary{margin-bottom:8px}
 details.classic p{margin:.5em 0}
+
+.pairart{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pairart figure{margin:0}
+.pairart figcaption{text-align:center;font-size:14px;font-weight:600;margin-top:6px}
+.patterns .chips{margin:10px 0 16px}
+.pat h3{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
+.thumbs.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.thumbs small{display:block;font-size:13px;color:var(--muted);margin-top:4px;line-height:1.35}
+.thumb{display:block;color:inherit;text-decoration:none;font-weight:600;font-size:14px}
+.thumb img{margin-bottom:4px}
+.panel.pair{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:start}
+.today{display:grid;grid-template-columns:minmax(180px,260px) minmax(0,1fr);gap:28px;align-items:start}
+.today textarea{display:block;width:100%;margin:6px 0 14px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;resize:vertical}
+.today label{display:block;margin-top:14px}
+.journal{margin-top:28px}
+.journal details{border-top:1px solid var(--line);padding:10px 0}
+.journal summary{cursor:pointer}
+.jrow{display:grid;grid-template-columns:90px minmax(0,1fr);gap:14px;margin-top:10px}
+@media (max-width:760px){
+  .thumbs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .panel.pair{grid-template-columns:1fr}
+  .panel.pair .thumbs.two{max-width:260px}
+  .today{grid-template-columns:1fr}
+  .today .art{max-width:200px}
+}
+.patterns .panel,.pair{margin-bottom:16px}
+.thumbs{grid-template-columns:repeat(4,minmax(0,150px))}
+.thumbs.two{grid-template-columns:repeat(2,minmax(0,150px))}
+.panel.pair{grid-template-columns:auto minmax(0,1fr)}
+.panel ul{margin:0;padding-left:1.2em}
+@media (max-width:760px){.thumbs{grid-template-columns:repeat(2,minmax(0,150px))}}

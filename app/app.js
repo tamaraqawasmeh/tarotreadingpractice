@@ -95,6 +95,24 @@ function classicMean(c, o) {
   }
   return opts.length ? pick(opts) : null;
 }
+const PT = D.patterns, PAIRS = D.pairs;
+const theName = c => c.name.startsWith('The ') ? c.name.replace(/^The/, 'the') : (c.arcana === 'Major' ? c.name : 'the ' + c.name);
+const plural = r => r === 'Six' ? 'Sixes' : r + 's';
+const isPip = c => c.arcana === 'Minor' && !c.court;
+const partners = c => [...new Set(PAIRS.filter(p => p.a === c.id || p.b === c.id).map(p => p.a === c.id ? p.b : p.a))].map(id => byId[id]);
+// mask a card's own name (and "Key N") in a Wen note, keeping the other card's name visible
+function maskOwn(t, c) {
+  const alts = [c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')];
+  if (c.arcana === 'Major') { alts.push(`Key ${c.number}\\b(?::\\s*${alts[0]})?`); if (c.name.startsWith('The ')) alts.push(c.name.slice(4) + '\\b(?! of)'); }
+  return t.replace(new RegExp(`\\b(?:the |The )?(?:${alts.sort((a, b) => b.length - a.length).join('|')})( card)?`, 'g'), (m, _x, off) => '[this card]')
+    .replace(/\[this card\](?:,? \[this card\])+/g, '[this card]')
+    .replace(/(^|[.?!]\s+)\[this card\]/g, '$1[This card]');
+}
+function numberLine(c) {
+  if (c.arcana !== 'Minor') return '';
+  if (c.court) { const R = PT.courts[c.rank]; return `<p class="muted"><b>${plural(c.rank)}</b> represent our ${esc(R.story)} · Golden Dawn element ${esc(R.element)}, so the ${esc(c.name)} is ${esc(R.element)} of ${esc(c.element)}. <a href="#patterns">Patterns</a></p>`; }
+  const N = PT.numbers[c.rank]; return `<p class="muted"><b>${plural(c.rank)} — ${esc(N.label)}:</b> ${esc(N.theme)} <a href="#patterns">Patterns</a></p>`;
+}
 const deMask = t => t.replace(/\[this card\]/g, 'this card').replace(/\[This card\]/g, 'This card');
 
 const TYPES = {
@@ -254,6 +272,90 @@ const TYPES = {
       return { stem: `Which ${what} does Mathers give for ${c.name}?`, options, answer, art: 'card', artO: 'u' };
     }
   },
+  /* ---- number patterns (Wen ch. 10, 12 and Appendix F) ---- */
+  numTheme: {
+    label: 'What does the number mean?', desc: 'Wen’s numerology for Aces through Tens', group: 'patterns',
+    upOnly: true, ok: isPip,
+    make(c) {
+      const f = Math.random() < .5 ? 'sig' : 'label';
+      const rs = shuffle(Object.keys(PT.numbers).filter(r => r !== c.rank)).slice(0, 3);
+      const { options, answer } = mkOpts(PT.numbers[c.rank][f], rs.map(r => PT.numbers[r][f]));
+      return { stem: `The ${c.name} is a ${c.rank}. In Wen’s numerology, what do ${plural(c.rank)} signify?`, options, answer, art: 'card', artO: 'u' };
+    }
+  },
+  numWhich: {
+    label: 'Which number is it?', desc: 'Read a card’s keywords and Wen’s number theme, name the number', group: 'patterns',
+    ok: isPip,
+    make(c, o) {
+      const ranks = RANKS.slice(0, 10), i = ranks.indexOf(c.rank);
+      const near = shuffle(ranks.filter(r => r !== c.rank).sort((a, b) => Math.abs(ranks.indexOf(a) - i) - Math.abs(ranks.indexOf(b) - i)).slice(0, 5)).slice(0, 3);
+      const { options, answer } = mkOpts(plural(c.rank), near.map(plural));
+      return { stem: `A ${c.suit} card shows these ${O(o).toLowerCase()} keywords. Which number is it?`, quote: kw(c, o), options, answer, art: 'back', artO: o };
+    }
+  },
+  numSpread: {
+    label: 'Numbers in a spread', desc: 'What three or four of the same number or court rank in one spread signals', group: 'patterns',
+    upOnly: true, ok: c => c.arcana === 'Minor',
+    make(c) {
+      const n = Math.random() < .5 ? 'three' : 'four';
+      const src = c.court ? PT.courts : PT.numbers;
+      const others = shuffle(Object.keys(src).filter(r => r !== c.rank)).slice(0, 3);
+      const { options, answer } = mkOpts(src[c.rank][n], others.map(r => src[r][n]));
+      return { stem: `${n === 'three' ? 'Three' : 'Four'} ${plural(c.rank)} turn up in one spread. What does Wen say that suggests?`, options, answer, art: 'card', artO: 'u' };
+    }
+  },
+  oddOne: {
+    label: 'Odd one out', desc: 'Three keyword sets share a number, one doesn’t: spot the odd one', group: 'patterns',
+    ok: isPip,
+    make(c, o) {
+      const ranks = RANKS.slice(0, 10).filter(r => r !== c.rank);
+      const r2 = pick(ranks);
+      const three = shuffle(SUITS).slice(0, 3).map(su => C.find(x => x.suit === su && x.rank === r2));
+      const { options, answer } = mkOpts(kw(c, o), three.map(x => kw(x, o)));
+      return { stem: `Three of these ${O(o).toLowerCase()} keyword sets belong to cards with the same number. Which one is the odd one out?`, options, answer, art: 'back', artO: o, odd: { rank: r2, cards: three.map(x => x.id) } };
+    }
+  },
+  courtElement: {
+    label: 'Court card elements', desc: 'Golden Dawn elements of Pages, Knights, Queens and Kings, combined with the suit', group: 'patterns',
+    upOnly: true, ok: c => c.arcana === 'Minor' && c.court,
+    make(c) {
+      const ce = PT.courts[c.rank].element, se = c.element;
+      const L = (a, b) => `${a} of ${b}`;
+      const els = ['Fire', 'Water', 'Air', 'Earth'];
+      const ds = [L(se, ce), ...els.filter(e => e !== ce).map(e => L(e, se))];
+      const { options, answer } = mkOpts(L(ce, se), ds);
+      return { stem: `Wen describes the Golden Dawn system, where the court rank adds a second element to the suit’s. Which combination is the ${c.name}?`, options, answer, art: 'card', artO: 'u' };
+    }
+  },
+  /* ---- compare & contrast (Wen’s notes) ---- */
+  compareNote: {
+    label: 'Compare & contrast notes', desc: 'Wen compares two cards; one name is hidden. Which card is it?', group: 'compare',
+    ok: c => PAIRS.some(p => p.a === c.id),
+    // only cards Wen wrote a note for
+    make(c, o) {
+      const ps = PAIRS.filter(p => p.a === c.id && p.o === o);
+      if (!ps.length) return null;
+      const p = pick(ps), other = byId[p.b];
+      const t = maskOwn(p.t, c);
+      const named = C.filter(x => x.id !== c.id && t.includes(x.name.replace(/^The /, '')));
+      const sims = similar(c, 10).filter(x => !named.includes(x));
+      const { options, answer } = mkOpts(c.name, sims.map(x => x.name));
+      return { stem: `Wen ${p.kind === 'Compare' ? 'compares' : 'contrasts'} a hidden card with ${theName(other)}${p.o === 'r' ? ' (the hidden card is reversed)' : ''}. Which card is hidden?`, quote: t, options, answer, art: 'back', artO: p.o, src: null, note: p };
+    }
+  },
+  lookalike: {
+    label: 'Tell the look-alikes apart', desc: 'Two similar cards side by side: which one do these keywords or this meaning belong to?', group: 'compare',
+    make(c, o) {
+      const ps = partners(c);
+      const other = ps.length && Math.random() < .65 ? pick(ps) : pick(similar(c, 3));
+      if (!other) return null;
+      let quote, kind;
+      if (Math.random() < .5) { quote = kw(c, o); kind = `${O(o).toLowerCase()} keywords`; if (quote === kw(other, o)) return null; }
+      else { const sn = pickSentence(c, o, { noOrient: true, minLen: 50, meaning: true }); if (!sn) return null; quote = sn; kind = `${O(o).toLowerCase()} meaning from Wen`; }
+      const opts = shuffle([c, other]);
+      return { stem: `Both cards are drawn ${O(o).toLowerCase()}. Which one has ${kind.includes('keywords') ? 'these' : 'this'} ${kind}?`, quote, options: opts.map(x => x.name), answer: opts.indexOf(c), art: 'pair', artO: o, other: other.id, fixed: true, src: kind.includes('meaning') ? quote : null };
+    }
+  },
 };
 const SUIT_FIELDS = ['Classical Element','Fundamental Energy','Astrological Signs','Animal Symbolism','Success Factor','Prevailing Character Traits','Personal Issue Attribution','Quality','Season','Cardinal Direction','Moon Phase','Social Hierarchy','Armament','Angel Representative','Gospel','Activating Colors','Activating Minerals'];
 TYPES.suit = {
@@ -272,6 +374,7 @@ TYPES.suit = {
   }
 };
 const TYPE_IDS = Object.keys(TYPES);
+if (prefs.types && !prefs.patternsAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => ['patterns', 'compare'].includes(TYPES[id].group))])]; prefs.patternsAdded = true; store.set(K.prefs, prefs); }
 if (prefs.types && !prefs.classicAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => TYPES[id].group === 'classic')])]; prefs.classicAdded = true; store.set(K.prefs, prefs); }
 
 function makeQuestion(c, o, typeIds) {
@@ -280,6 +383,7 @@ function makeQuestion(c, o, typeIds) {
     const T = TYPES[t];
     if (T.suitQ) { const q = T.make(); if (q) return Object.assign(q, { type: t }); continue; }
     if (T.majorOnly && c.arcana !== 'Major') continue;
+    if (T.ok && !T.ok(c)) continue;
     const oo = T.upOnly ? 'u' : o;
     const q = T.make(c, oo);
     if (q) return Object.assign(q, { type: t, card: c.id, o: oo, key: `${c.id}|${oo}`, area: areaOf(c) });
@@ -309,7 +413,8 @@ function enabledTypes(scope, types) {
   let t = (types && types.length ? types : TYPE_IDS).filter(id => TYPES[id]);
   const hasMajor = C.filter(scopeFn(scope)).some(c => c.arcana === 'Major');
   const hasMinor = C.filter(scopeFn(scope)).some(c => c.arcana === 'Minor');
-  t = t.filter(id => !(TYPES[id].majorOnly && !hasMajor) && !(TYPES[id].suitQ && !hasMinor));
+  const inScope = C.filter(scopeFn(scope));
+  t = t.filter(id => !(TYPES[id].majorOnly && !hasMajor) && !(TYPES[id].suitQ && !hasMinor) && !(TYPES[id].ok && !inScope.some(TYPES[id].ok)));
   return t.length ? t : ['card2kw'];
 }
 
@@ -341,6 +446,7 @@ function artFor(q) {
   if (q.art === 'back') return backSVG(q.artO);
   if (q.art === 'crop') return `<div class="crop${q.artO === 'r' ? ' rev' : ''}"><img src="cards/${byId[q.card].id}.jpg" alt="Card with its name hidden${q.artO === 'r' ? ', reversed' : ''}" width="350" height="600"></div>`;
   if (q.art === 'suit') return suitSVG(q.suit);
+  if (q.art === 'pair') { const a = byId[q.card], b = byId[q.other]; return `<div class="pairart">${[a, b].sort((x, y) => q.options.indexOf(x.name) - q.options.indexOf(y.name)).map(x => `<figure>${cardSVG(x, q.artO)}<figcaption>${esc(x.name)}</figcaption></figure>`).join('')}</div>`; }
   if (q.art === 'card') return cardSVG(byId[q.card], q.artO === 'hide' ? 'u' : q.artO) + (q.artO === 'hide' ? '<p class="muted" style="text-align:center;margin:.4em 0 0;font-size:14px">Orientation hidden</p>' : '');
   return '';
 }
@@ -355,9 +461,13 @@ function explain(q) {
   const c = byId[q.card];
   const src = q.src ? `<p><b>From Holistic Tarot (${O(q.o).toLowerCase()}):</b> “${esc(unmask(q.src, c))}”</p>` : q.csrc ? `<p><b>From ${esc(BOOK[q.csrc.src])}:</b> “${esc(unmask(q.csrc.t, c))}”</p>` : '';
   const old = classicLine(c, q.o);
+  let extra = numberLine(c);
+  if (q.note) extra = `<p><b>Wen’s note:</b> “${esc(q.note.t)}”</p>` + extra;
+  if (q.odd) extra += `<p class="muted">The other three are ${plural(q.odd.rank)} (${esc(PT.numbers[q.odd.rank].label)}): ${q.odd.cards.map(id => esc(byId[id].name)).join(', ')}.</p>`;
+  if (q.other) { const b = byId[q.other]; extra += `<p class="muted"><b>${esc(b.name)}, ${O(q.o).toLowerCase()}:</b> ${esc(kw(b, q.o))}</p>`; }
   const sum = `<p><b>${O(q.o)} in short:</b> ${esc(q.o === 'u' ? c.summary_upright : c.summary_reversed)}</p>`;
   const el = c.arcana === 'Major' ? `<p class="muted">Element: ${esc(c.element)} (${esc(c.polarity)})${c.numbers ? '; relevant number(s): ' + esc(c.numbers) : ''}.</p>` : `<p class="muted">Suit of ${esc(c.suit)}: element ${esc(c.element)}.</p>`;
-  return `${src}<div class="kwgrid"><div class="kw"><small>${esc(c.name)} — upright</small>${esc(kw(c, 'u'))}</div><div class="kw"><small>${esc(c.name)} — reversed</small>${esc(kw(c, 'r'))}</div></div>${sum}${old}${el}<p><a href="#card-${c.id}">Read the full ${esc(c.name)} entry, with all four books</a></p>`;
+  return `${src}<div class="kwgrid"><div class="kw"><small>${esc(c.name)} — upright</small>${esc(kw(c, 'u'))}</div><div class="kw"><small>${esc(c.name)} — reversed</small>${esc(kw(c, 'r'))}</div></div>${sum}${extra}${old}${el}<p><a href="#card-${c.id}">Read the full ${esc(c.name)} entry, with all four books</a></p>`;
 }
 function classicLine(c, o) {
   const k = o === 'u' ? 'up' : 'rev';
@@ -371,7 +481,7 @@ function answerLabel(q) {
 }
 
 /* ---------- router ---------- */
-const routes = { practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress };
+const routes = { today: renderToday, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress };
 let cleanup = null;
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
@@ -380,6 +490,7 @@ function route() {
   if (h.startsWith('card-') || h.startsWith('suit-')) tab = 'library';
   if (!routes[tab]) tab = 'practice';
   document.querySelectorAll('#tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
+  const cur = document.querySelector(`#tabs a[href="#${tab}"]`); if (cur) { const n = cur.parentElement; n.scrollLeft = Math.max(0, cur.offsetLeft - (n.clientWidth - cur.offsetWidth) / 2); }
   routes[tab](h);
   window.scrollTo({ top: 0 });
 }
@@ -408,7 +519,7 @@ function renderPractice() {
       <fieldset><legend>Cards</legend>${chipRow('scope', SCOPES.map(s => [s[0], s[1]]), prefs.scope)}</fieldset>
       <fieldset><legend>Orientation</legend>${chipRow('orient', ORIENTS, prefs.orient)}</fieldset>
       <fieldset><legend>Question types</legend>
-        ${[['wen', 'From Holistic Tarot (Wen)'], ['classic', 'From the classic texts (Waite, Mathers, Ouspensky)']].map(([g, title]) => `<p class="tgroup">${title}</p>` + TYPE_IDS.filter(id => (TYPES[id].group || 'wen') === g).map(id => `<label class="check"><input type="checkbox" id="t-${id}" data-type="${id}" ${types.includes(id) ? 'checked' : ''}><span><b>${esc(TYPES[id].label)}</b><br><span class="muted">${esc(TYPES[id].desc)}</span></span></label>`).join('')).join('')}
+        ${[['wen', 'From Holistic Tarot (Wen)'], ['patterns', 'Number patterns (Wen)'], ['compare', 'Compare & contrast (Wen)'], ['classic', 'From the classic texts (Waite, Mathers, Ouspensky)']].map(([g, title]) => `<p class="tgroup">${title}</p>` + TYPE_IDS.filter(id => (TYPES[id].group || 'wen') === g).map(id => `<label class="check"><input type="checkbox" id="t-${id}" data-type="${id}" ${types.includes(id) ? 'checked' : ''}><span><b>${esc(TYPES[id].label)}</b><br><span class="muted">${esc(TYPES[id].desc)}</span></span></label>`).join('')).join('')}
       </fieldset>
       <fieldset><legend>Session</legend>
         <div class="row">
@@ -445,9 +556,9 @@ function weakest(n) {
   pairs.sort((a, b) => acc(`${a[0].id}|${a[1]}`) - acc(`${b[0].id}|${b[1]}`));
   return pairs.slice(0, n).map(p => [p[0], p[1]]);
 }
-function startPractice(fixedPairs) {
+function startPractice(fixedPairs, onlyTypes) {
   if (fixedPairs && !fixedPairs.length) { fixedPairs = null; }
-  practice = { active: true, i: 0, right: 0, total: fixedPairs ? fixedPairs.length : +prefs.count, pairs: fixedPairs || pairPool(prefs.scope, prefs.orient), fixed: !!fixedPairs, types: enabledTypes(fixedPairs ? 'all' : prefs.scope, prefs.types), recent: new Set(), q: null, answered: false };
+  practice = { active: true, i: 0, right: 0, total: fixedPairs ? fixedPairs.length : +prefs.count, pairs: fixedPairs || pairPool(prefs.scope, prefs.orient), fixed: !!fixedPairs, types: enabledTypes(fixedPairs ? 'all' : prefs.scope, onlyTypes || prefs.types), recent: new Set(), q: null, answered: false };
   nextPractice();
 }
 function nextPractice() {
@@ -762,6 +873,8 @@ function drawDetail(c) {
     <section><h3>Upright meaning</h3>${paras(c.upright).map(p => `<p>${hl(p)}</p>`).join('')}</section>
     <section><h3>Reversed meaning</h3>${paras(c.reversed).map(p => `<p>${hl(p)}</p>`).join('')}</section>
     ${classicSections(c)}
+    ${partners(c).length ? `<section><h3>Wen compares it with</h3><p>${partners(c).map(x => `<a href="#card-${x.id}">${esc(x.name)}</a>`).join(' · ')}</p></section>` : ''}
+    ${numberLine(c)}
     <div class="actions"><button class="btn primary" id="lib-drill">Quiz me on this card</button>${navLinks(c)}</div>
   </div></div>`;
   document.getElementById('lib-drill').onclick = () => { location.hash = '#practice'; startPractice([[c, 'u'], [c, 'r'], [c, 'r'], [c, 'u'], [c, 'r'], [c, 'u'], [c, 'r'], [c, 'u']]); };
@@ -807,6 +920,105 @@ function renderProgress() {
   };
 }
 
-window.__tarot = { makeQuestion, TYPES, C, buildExam }; // handy for debugging in the console
+/* ---------- patterns ---------- */
+const thumb = (c, o = 'u') => `<a class="thumb" href="#card-${c.id}">${cardSVG(c, o)}<span>${esc(c.name)}</span></a>`;
+let patTab = 'numbers';
+function renderPatterns() {
+  const tabs = [['numbers', 'Numbers'], ['courts', 'Court ranks'], ['compare', 'Compare & contrast']];
+  view.innerHTML = `<div class="patterns"><h2>Patterns</h2>
+    <p class="muted">Learn one idea per number or rank and it carries across all four suits. From Wen’s chapter 10, chapter 12 and Appendix F.</p>
+    ${chipRow('pt', tabs, patTab)}<div id="pt-body"></div></div>`;
+  view.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { patTab = b.dataset.pt; renderPatterns(); });
+  const body = document.getElementById('pt-body');
+  const quiz = (cards, types) => { location.hash = '#practice'; startPractice(shuffle(cards.flatMap(c => [[c, 'u'], [c, 'r']])), types); };
+  if (patTab === 'numbers') {
+    body.innerHTML = `<div class="panel"><ul>${PT.general.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>` +
+      RANKS.slice(0, 10).map(r => { const N = PT.numbers[r], cs = SUITS.map(su => C.find(x => x.suit === su && x.rank === r));
+        return `<section class="panel pat"><h3>${plural(r)} <span class="tag">${esc(N.label)}</span></h3>
+        <p>${esc(N.theme)}</p><p class="muted">${esc(N.repeat)}</p>
+        <div class="thumbs">${cs.map(c => `<div>${thumb(c)}<small>${esc(kw(c, 'u'))}</small></div>`).join('')}</div>
+        <p class="muted"><b>Three ${plural(r)} in a spread:</b> ${esc(N.three)} · <b>Four:</b> ${esc(N.four)}</p>
+        <button class="btn" data-quiz="${r}">Quiz me on the ${plural(r)}</button></section>`; }).join('');
+    body.querySelectorAll('[data-quiz]').forEach(b => b.onclick = () => quiz(C.filter(c => c.rank === b.dataset.quiz && c.arcana === 'Minor'), ['numTheme', 'numWhich', 'numSpread', 'oddOne', 'lookalike', 'card2kw', 'kw2card']));
+  } else if (patTab === 'courts') {
+    body.innerHTML = `<div class="panel"><p>${esc(PT.court_general)} The pages are a universal representation of our aspirations, the knights of our quests, the queens of nurture, and the kings of our domains.</p></div>` +
+      ['Page', 'Knight', 'Queen', 'King'].map(r => { const R = PT.courts[r], cs = SUITS.map(su => C.find(x => x.suit === su && x.rank === r));
+        return `<section class="panel pat"><h3>${plural(r)} <span class="tag">${esc(R.story)}</span> <span class="tag">${esc(R.element)}</span></h3>
+        <p>${esc(R.role)}</p>
+        <div class="thumbs">${cs.map(c => `<div>${thumb(c)}<small><b>${esc(R.element)} of ${esc(c.element)}</b> · ${esc(kw(c, 'u'))}</small></div>`).join('')}</div>
+        <p class="muted"><b>Three in a spread:</b> ${esc(R.three)} · <b>Four:</b> ${esc(R.four)}. ${esc(R.many)}</p>
+        <button class="btn" data-quiz="${r}">Quiz me on the ${plural(r)}</button></section>`; }).join('');
+    body.querySelectorAll('[data-quiz]').forEach(b => b.onclick = () => quiz(C.filter(c => c.rank === b.dataset.quiz), ['courtElement', 'numSpread', 'lookalike', 'card2kw', 'kw2card', 'meaning']));
+  } else {
+    const seen = new Set(), list = PAIRS.filter(p => { const k = p.a + p.b + p.t.slice(0, 30); if (seen.has(k)) return false; seen.add(k); return true; });
+    body.innerHTML = `<div class="panel"><p>Wen’s compare and contrast notes, ${list.length} in all. Each one says how two cards that look or feel alike differ.</p><button class="btn primary" id="cmp-quiz">Quiz me on look-alikes</button></div>` +
+      list.map(p => `<section class="panel pair"><div class="thumbs two">${thumb(byId[p.a], p.o)}${thumb(byId[p.b])}</div>
+        <div><h3>${esc(byId[p.a].name)}${p.o === 'r' ? ' (reversed)' : ''} <span class="muted">${p.kind === 'Compare' ? 'compared with' : 'contrasted with'}</span> ${esc(byId[p.b].name)}</h3><p>${esc(p.t)}</p></div></section>`).join('');
+    document.getElementById('cmp-quiz').onclick = () => quiz([...new Set(PAIRS.map(p => p.a))].map(id => byId[id]), ['compareNote', 'lookalike']);
+  }
+}
+
+/* ---------- today: daily pull + journal ---------- */
+K.daily = 'ht.daily.v1';
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function streak(days) {
+  let n = 0; const d = new Date();
+  if (!days[dayKey(d)]) d.setDate(d.getDate() - 1);
+  while (days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function renderToday(h) {
+  const days = store.get(K.daily, {});
+  const today = dayKey(), e = days[today];
+  const save = () => store.set(K.daily, days);
+  const st = streak(days);
+  const past = Object.keys(days).filter(k => k !== today).sort().reverse();
+  const fmtDay = k => new Date(k + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  if (!e) {
+    view.innerHTML = `<div class="today"><div class="art">${backSVG('')}</div><div>
+      <h2>Today’s card</h2>
+      <p>Draw one card for the day. Before you read anything, write what you think it says about your day. Come back tonight and note how it showed up.</p>
+      <p class="muted">${st ? `Streak: ${st} day${st > 1 ? 's' : ''}. Draw today to keep it going.` : 'Draw a card each day to build a streak.'}</p>
+      <div class="actions"><button class="btn primary" id="d-draw">Draw today’s card</button></div>
+    </div></div>${historyHTML(past, days, fmtDay)}`;
+    document.getElementById('d-draw').onclick = () => {
+      const c = pick(C), o = Math.random() < .5 ? 'u' : 'r';
+      days[today] = { id: c.id, o, am: '', pm: '', shown: false, t: Date.now() }; save(); renderToday();
+    };
+    return;
+  }
+  const c = byId[e.id], o = e.o;
+  view.innerHTML = `<div class="today"><div class="art">${cardSVG(c, o)}</div><div>
+    <div class="qhead"><span>${esc(fmtDay(today))}</span><span>${st} day streak</span></div>
+    <h2>${esc(c.name)}, ${O(o).toLowerCase()}</h2>
+    <label for="d-am"><b>Morning:</b> what might this card mean for your day?</label>
+    <textarea id="d-am" rows="3" placeholder="Write your own reading first…">${esc(e.am)}</textarea>
+    ${e.shown ? `<div class="kw" style="margin-top:14px"><small>${O(o)} keywords</small>${esc(kw(c, o))}</div>
+      <p>${esc(o === 'u' ? c.summary_upright : c.summary_reversed)}</p>${numberLine(c)}${classicLine(c, o)}
+      <p><a href="#card-${c.id}">Read the full entry</a></p>`
+    : `<div class="actions"><button class="btn" id="d-show">Show the book’s meaning</button></div>`}
+    <label for="d-pm"><b>Evening:</b> how did it show up today?</label>
+    <textarea id="d-pm" rows="3" placeholder="Reflect tonight…">${esc(e.pm)}</textarea>
+    <p class="muted" id="d-saved" aria-live="polite">Saved on this device.</p>
+    <div class="actions"><button class="btn primary" id="d-quiz">Quiz me on this card</button></div>
+  </div></div>${historyHTML(past, days, fmtDay)}`;
+  const bind = (id, f) => { let tm; document.getElementById(id).oninput = ev => { e[f] = ev.target.value; clearTimeout(tm); tm = setTimeout(save, 300); }; };
+  bind('d-am', 'am'); bind('d-pm', 'pm');
+  const sh = document.getElementById('d-show'); if (sh) sh.onclick = () => { e.shown = true; save(); renderToday(); };
+  document.getElementById('d-quiz').onclick = () => { location.hash = '#practice'; startPractice([[c, o], [c, flip(o)], [c, o], [c, flip(o)], [c, o], [c, o]]); };
+  cleanup = save;
+}
+function historyHTML(past, days, fmtDay) {
+  if (!past.length) return '';
+  const counts = {}; past.forEach(k => { const id = days[k].id; counts[id] = (counts[id] || 0) + 1; });
+  const rep = Object.entries(counts).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  return `<section class="panel journal"><h3>Journal</h3>
+    ${rep.length ? `<p class="muted">Cards that keep showing up: ${rep.map(([id, n]) => `${esc(byId[id].name)} (${n}×)`).join(', ')}</p>` : ''}
+    ${past.slice(0, 60).map(k => { const x = days[k], c = byId[x.id]; return `<details><summary><span>${esc(fmtDay(k))}</span> <b>${esc(c.name)}</b>, ${O(x.o).toLowerCase()}</summary>
+      <div class="jrow"><div class="mini">${cardSVG(c, x.o)}</div><div>${x.am ? `<p><b>Morning:</b> ${esc(x.am)}</p>` : ''}${x.pm ? `<p><b>Evening:</b> ${esc(x.pm)}</p>` : ''}${!x.am && !x.pm ? '<p class="muted">No notes.</p>' : ''}<p class="muted">${esc(kw(c, x.o))} · <a href="#card-${c.id}">entry</a></p></div></div></details>`; }).join('')}
+  </section>`;
+}
+
+window.__tarot = { makeQuestion, TYPES, C, buildExam, maskOwn, PAIRS }; // handy for debugging in the console
 route();
 }

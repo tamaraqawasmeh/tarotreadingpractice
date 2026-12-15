@@ -1,5 +1,6 @@
 """Turn cards_raw.json into app/data.js used by the simulator."""
 import json, re, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 here = os.path.dirname(os.path.abspath(__file__))
 d = json.load(open(os.path.join(here, 'cards_raw.json'), encoding='utf-8'))
 cards, suits = d['cards'], d['suits']
@@ -148,7 +149,41 @@ for c in cards:
     oc['cmean'] = {src: {k: clean_list(trim(mask_classic(pd[src][k], c))) for k in ('up', 'rev', 'extra_up', 'extra_rev') if pd.get(src, {}).get(k)} for src in ('waite', 'mathers') if src in pd}
     out_cards.append(oc)
 
-data = dict(books={
+# ---------- Wen's Compare / Contrast notes → card pairs ----------
+NAME_RE = []
+for c in out_cards:
+    n = c['name']
+    alts = [re.escape(n)]
+    if c['arcana'] == 'Major':
+        alts += [r'Key %d\b' % c['number']]
+        if n.startswith('The '): alts.append(re.escape(n[4:]) + r'\b(?! of)')
+    NAME_RE.append((c['id'], re.compile(r'\b(?:' + '|'.join(alts) + r')')))
+pairs = []
+for c in out_cards:
+    for orient, key in (('u', 'upright'), ('r', 'reversed')):
+        for p in c[key]:
+            for part in re.split(r' (?=(?:Compare|Contrast):)', p):
+                mm = re.match(r'(Compare|Contrast):\s*', part)
+                if not mm: continue
+                body = part[mm.end():]
+                sents = split_sentences(body)
+                text = ''
+                for i, snt in enumerate(sents):
+                    if i >= 2 and (len(text) > 260 or not any(r.search(snt) for _, r in NAME_RE)): break
+                    text = (text + ' ' + snt).strip()
+                    if len(text) > 520: break
+                hits = []
+                for cid, r in NAME_RE:
+                    m2 = r.search(text)
+                    if m2 and cid != c['id']: hits.append((m2.start(), cid))
+                if not hits: continue
+                other = min(hits)[1]
+                pairs.append(dict(a=c['id'], b=other, kind=mm.group(1), o=orient, t=text))
+print('compare pairs', len(pairs))
+import patterns as PT
+patterns_data = dict(general=PT.GENERAL, numbers=PT.NUMBERS, court_general=PT.COURT_GENERAL, courts=PT.COURTS)
+
+data = dict(pairs=pairs, patterns=patterns_data, books={
   'wen': 'Benebell Wen, Holistic Tarot (2015)',
   'waite': 'A. E. Waite, The Pictorial Key to the Tarot (1910)',
   'mathers': 'S. L. MacGregor Mathers, The Tarot (1888)',

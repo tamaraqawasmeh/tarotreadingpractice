@@ -14,13 +14,15 @@ Two other public-domain books were checked and left out. L. W. de Laurence's *Il
 
 | Mode | What it does |
 |---|---|
+| **Today** | Daily pull: draw one card a day, write your own reading before you see the book's meaning, and reflect in the evening. Keeps a streak and a journal of past pulls, and notes cards that keep coming back. |
 | **Practice** | Untimed quizzes with feedback after every answer. Filter by Major/Minor, by suit, pips or court cards, and by upright/reversed. Adaptive mode gives you more of the cards you miss. Keyboard: A–D to answer, Enter for the next question. |
 | **Exam** | 60 questions in 75 minutes: 12 Major, 11 from each suit, and 4 on suit correspondences. Includes a navigator, flags, and autosave, plus a score report by area, orientation and question type, with a full review. |
 | **Flashcards** | Leitner spaced repetition (5 boxes: 0/1/3/7/16 days) for every card in each orientation. Space to flip, 1 = missed, 2 = knew it. |
+| **Patterns** | Wen's number meanings (Aces to Tens), court ranks with their Golden Dawn elements, what three or four of a kind in a spread signals, and all 69 of her compare & contrast notes, each with a "quiz me" button. |
 | **Library** | Wen's text for every card (imagery, upright and reversed meanings, keywords) plus collapsible Waite, Mathers and Ouspensky sections, all searchable. Also the full correspondence table for each suit. |
 | **Progress** | Mastery grid of all 156 card + orientation pairs, accuracy by area, and upright vs reversed accuracy. |
 
-### Question types (16)
+### Question types (23)
 
 From *Holistic Tarot*:
 
@@ -38,12 +40,25 @@ From *Holistic Tarot*:
 11. Picture → card (the Rider-Waite-Smith scan with the name and number cropped off)
 12. Picture → keywords (the cropped scan shown upright or upside-down; pick the keywords for that orientation)
 
+Number patterns (Wen, chapters 10 and 12 and Appendix F):
+
+13. What does the number mean?
+14. Which number is it? (from a card's keywords)
+15. Numbers in a spread (three or four of a kind)
+16. Odd one out (three keyword sets share a number)
+17. Court card elements (e.g. Knight of Cups = Air of Water)
+
+Compare & contrast (Wen):
+
+18. Compare & contrast notes (Wen's note with one card hidden)
+19. Tell the look-alikes apart (two similar cards side by side)
+
 From the classic texts:
 
-13. Waite & Mathers meaning → card (upright, reversed, or Waite's additional meanings)
-14. Card → Waite & Mathers meaning (the card's opposite orientation is a trap answer)
-15. Classic passage → card (Waite's and Mathers' card descriptions, Ouspensky's visions)
-16. Old names & Hebrew letters (Mathers' Italian and French names and Hebrew letters for the Majors)
+20. Waite & Mathers meaning → card (upright, reversed, or Waite's additional meanings)
+21. Card → Waite & Mathers meaning (the card's opposite orientation is a trap answer)
+22. Classic passage → card (Waite's and Mathers' card descriptions, Ouspensky's visions)
+23. Old names & Hebrew letters (Mathers' Italian and French names and Hebrew letters for the Majors)
 
 Feedback after every question also shows Waite's and Mathers' meaning for that card and orientation, and so do the flashcards.
 
@@ -92,4 +107,5 @@ python3 build/build_data.py          # writes app/data.js
 - `build/keywords.py`: the chapter 8 keyword tables (they are images in the PDF, so they were transcribed by hand).
 - `build/parse_book.py`: splits chapter 9 into imagery, upright and reversed sections for each card, and parses each suit's correspondence table.
 - `build/parse_pd.py`: parses the public-domain books into `build/pd_sources.json`: `python3 build/parse_pd.py pkt.txt mathers.txt ouspensky.txt build/pd_sources.json`. A few lines that pdftotext scrambled are fixed by hand at the end of the script. Two gaps are genuine: Waite gives no reversed meaning for the Two of Cups, and the Mathers text has a blank Three of Swords reversed.
-- `build/build_data.py`: merges `pd_sources.json` and adds elements and polarity (chapter 5), summaries, and the sentence banks used for questions, with card names masked.
+- `build/patterns.py`: Wen's number and court-rank tables (chapter 10, chapter 12, Appendix F), typed in by hand.
+- `build/build_data.py`: pulls Wen's Compare/Contrast notes into card pairs, merges `pd_sources.json` and adds elements and polarity (chapter 5), summaries, and the sentence banks used for questions, with card names masked.
