@@ -690,20 +690,35 @@ const NAV_GROUP = { library: 'learn', patterns: 'learn', practice: 'practice', e
 const SUBNAV = { today: [['today', 'Today’s card'], ['journal', 'Journal']], learn: [['library', 'Card library'], ['patterns', 'Patterns']], practice: [['practice', 'Quiz'], ['exam', 'Exam'], ['flashcards', 'Flashcards']] };
 const routes = { home: renderHome, games: renderGames, play: () => practice && practice.active && practice.game ? drawPracticeQ() : renderGames(), today: renderToday, spreads: renderSpreads, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress, journal: h => renderJournal(h), account: () => renderAccount() };
 let cleanup = null;
+// Remember the scroll position of each history entry, so Back returns to where you were
+let navSeq = Date.now(), navCur = null;
+const scrollMem = {};
+window.addEventListener('scroll', () => { if (navCur !== null) scrollMem[navCur] = window.scrollY; }, { passive: true });
+const MORE_GROUPS = new Set(['games', 'spreads', 'progress', 'account']);
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
+  const hs = history.state, known = hs && hs.idx !== undefined;
+  if (!known) history.replaceState({ idx: ++navSeq }, '');
+  const fresh = navCur !== history.state.idx;
+  navCur = history.state.idx;
+  const sheet = document.getElementById('more-sheet'); if (sheet && sheet.open) sheet.close();
   const h = (location.hash || '#home').slice(1);
   let tab = h;
   if (h.startsWith('card-') || h.startsWith('suit-')) tab = 'library';
   if (!routes[tab]) tab = 'home';
   const grp = NAV_GROUP[tab] || tab;
   document.querySelectorAll('#tabs a').forEach(a => a.setAttribute('aria-current', a.dataset.group === grp ? 'page' : 'false'));
+  const bgrp = MORE_GROUPS.has(grp) ? 'more' : grp;
+  document.querySelectorAll('#bottomnav [data-group]').forEach(a => a.setAttribute('aria-current', a.dataset.group === bgrp ? 'page' : 'false'));
   const sub = document.getElementById('subnav'), items = SUBNAV[grp];
   sub.hidden = !items;
   sub.innerHTML = items ? `<div class="subnav-in">${items.map(([id, label]) => `<a href="#${id}" aria-current="${id === tab ? 'page' : 'false'}">${label}</a>`).join('')}</div>` : '';
   const cur = document.querySelector(`#tabs a[href="#${tab}"]`); if (cur) { const n = cur.parentElement; n.scrollLeft = Math.max(0, cur.offsetLeft - (n.clientWidth - cur.offsetWidth) / 2); }
   routes[tab](h);
-  window.scrollTo({ top: 0 });
+  if (fresh) {
+    view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
+    window.scrollTo({ top: known && scrollMem[navCur] ? scrollMem[navCur] : 0 });
+  }
 }
 window.addEventListener('hashchange', route);
 
@@ -728,7 +743,7 @@ function renderPractice() {
   <div class="setup">
     <div>
       <h2>Practice by card, suit and orientation</h2>
-      <p class="muted">Questions are drawn from Wen’s keyword tables (Ch. 8) and Cyclopedia (Ch. 9), plus the public-domain classics: Waite’s <cite>Pictorial Key</cite>, Mathers’ <cite>The Tarot</cite> and Ouspensky’s <cite>Symbolism of the Tarot</cite>. You get immediate feedback with the book’s wording after each answer. Minor Arcana is selected by default.</p>
+      <p class="muted">Choose the cards and question types, then start. After every answer you see the book’s wording. Questions come from Wen’s keyword tables and Cyclopedia, plus Waite, Mathers and Ouspensky.</p>
       <fieldset><legend>Cards</legend>${chipRow('scope', SCOPES.map(s => [s[0], s[1]]), prefs.scope)}</fieldset>
       <fieldset><legend>Orientation</legend>${chipRow('orient', ORIENTS, prefs.orient)}</fieldset>
       <fieldset><legend>Question types</legend>
@@ -744,7 +759,7 @@ function renderPractice() {
           <label class="check"><input type="checkbox" id="p-adapt" ${prefs.adaptive ? 'checked' : ''}><span>Focus on cards I miss</span></label>
         </div>
       </fieldset>
-      <div class="actions"><button class="btn primary" id="p-start">Start practice</button><button class="btn" id="p-weak">Drill my 20 weakest</button></div>
+      <div class="actions startbar"><button class="btn primary" id="p-start">Start practice</button><button class="btn" id="p-weak" title="Drill the 20 card + orientation pairs you miss most">Drill my weakest</button></div>
     </div>
     <div class="panel">
       <div class="hero-cards">${cardSVG(sample[0], 'u')}${cardSVG(sample[1], 'u')}${cardSVG(sample[2], 'r')}</div>
@@ -881,7 +896,7 @@ function renderExam() {
     <h2>Timed exam</h2>
     <p>${EXAM_SPEC.n} questions in ${EXAM_SPEC.mins} minutes, mixed across every question type. The blueprint mirrors where memorization is hardest: 12 Major Arcana, 11 from each Minor suit (44), and 4 on suit correspondences, split between upright and reversed meanings.</p>
     <p class="muted">No feedback until you submit. You can flag questions, jump around with the navigator, and your exam is saved if you close the page. Target score: ${EXAM_SPEC.target}%.</p>
-    <div class="actions"><button class="btn primary" id="e-start">Start exam</button></div>
+    <div class="actions startbar"><button class="btn primary" id="e-start">Start exam</button></div>
   </div><div class="panel"><h3>Past exams</h3>${hist.length ? `<div class="bars">${hist.slice(-8).reverse().map(h => `<div class="bar"><span>${esc(new Date(h.t).toLocaleDateString())}</span><span class="t"><i class="${h.s >= EXAM_SPEC.target ? 'hi' : 'lo'}" style="width:${h.s}%"></i></span><span>${h.s}%</span></div>`).join('')}</div>` : '<p class="muted">No exams yet. Your scores will be charted here.</p>'}</div></div>`;
   document.getElementById('e-start').onclick = () => { exam = buildExam(); saveExam(); drawExamQ(); };
 }
@@ -990,7 +1005,7 @@ function renderFlash() {
     <fieldset><legend>Cards</legend>${chipRow('fscope', SCOPES.map(s => [s[0], s[1]]), prefs.fscope)}</fieldset>
     <fieldset><legend>Orientation</legend>${chipRow('forient', ORIENTS, prefs.forient)}</fieldset>
     <div class="boxes">${boxes.map((n, i) => `<span>Box ${i + 1}: ${n}</span>`).join('')}</div>
-    <div class="actions"><button class="btn primary" id="f-due" ${due.length ? '' : 'disabled'}>Study ${due.length} due</button><button class="btn" id="f-all">Shuffle all ${pairs.length}</button></div>
+    <div class="actions startbar"><button class="btn primary" id="f-due" ${due.length ? '' : 'disabled'}>Study ${due.length} due</button><button class="btn" id="f-all">Shuffle all ${pairs.length}</button></div>
   </div><div class="panel"><div class="hero-cards">${cardSVG(byId['wands-ace'], 'u')}${cardSVG(byId['pentacles-queen'], 'r')}${cardSVG(byId['cups-five'], 'u')}</div></div></div>`;
   view.querySelectorAll('[data-fscope]').forEach(b => b.onclick = () => { prefs.fscope = b.dataset.fscope; savePrefs(); renderFlash(); });
   view.querySelectorAll('[data-forient]').forEach(b => b.onclick = () => { prefs.forient = b.dataset.forient; savePrefs(); renderFlash(); });
@@ -1256,7 +1271,7 @@ function renderSpreads() {
       <select id="r-topic">${[['', 'General reading'], ...Object.entries(TOPICS).map(([k, v]) => [k, 'About ' + v.label])].map(([k, l]) => `<option value="${k}" ${prefs.rtopic === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <textarea id="r-q" rows="2" placeholder="e.g. What do I need to know about my new job?" aria-label="Question">${esc(prefs.rq || '')}</textarea>
     </fieldset>
-    <div class="actions"><button class="btn primary" id="r-deal">Shuffle and deal</button></div>
+    <div class="actions startbar"><button class="btn primary" id="r-deal">Shuffle and deal</button></div>
   </div><div class="panel"><h3>${esc(sp.name)}</h3>${layoutHTML(sp, null)}<ol class="poslist">${sp.pos.slice().sort((a, b) => a.n - b.n).map(x => `<li><b>${esc(x.name)}:</b> ${esc(x.desc)}</li>`).join('')}</ol></div></div>
   ${log.length ? `<section class="panel journal"><h3>Past readings</h3>${log.slice().reverse().slice(0, 40).map(r => { const S = PT.spreads.find(x => x.id === r.sp); return `<details><summary><span>${esc(new Date(r.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span> <b>${esc(S.name)}</b>${r.q ? ` · ${esc(r.q)}` : ''}</summary>
       ${miniSpread(r.cards.map(([id, o]) => [byId[id], o]))}
@@ -1610,6 +1625,7 @@ function paintAcct() {
     b.title = user ? `${user.email}\n${syncLine()}` : label;
   }
   document.querySelectorAll('.savenote').forEach(el => { el.innerHTML = saveNote(); });
+  const ma = document.getElementById('more-acct'); if (ma) ma.innerHTML = `${!AUTH_ON ? 'Backup' : user ? 'Account' : 'Sign in'}<small>${user ? esc(user.email) : AUTH_ON ? 'Keep your journal in your account' : 'Download or load your data'}</small>`;
   const s = document.getElementById('ac-sync'); if (s) s.textContent = syncLine();
 }
 
@@ -1865,6 +1881,14 @@ function applyTheme() {
 }
 document.getElementById('theme-btn').onclick = () => { const i = THEMES.findIndex(x => x[0] === (prefs.theme || 'auto')); prefs.theme = THEMES[(i + 1) % 3][0]; savePrefs(); applyTheme(); };
 applyTheme();
+{
+  const sheet = document.getElementById('more-sheet');
+  document.getElementById('more-btn').onclick = () => sheet.showModal();
+  document.getElementById('more-close').onclick = () => sheet.close();
+  document.getElementById('more-theme').onclick = () => document.getElementById('theme-btn').click();
+  sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); }); // tap outside the sheet
+  sheet.querySelectorAll('a').forEach(a => a.addEventListener('click', () => sheet.close()));
+}
 paintAcct();
 initAuth();
 window.__tarot = { makeQuestion, TYPES, C, buildExam, maskOwn, PAIRS, landscape, topicLines }; // handy for debugging in the console
