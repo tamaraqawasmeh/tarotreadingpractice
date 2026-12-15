@@ -377,7 +377,7 @@ label.btn{cursor:pointer}
 .jpage .pagehead p{margin:4px 0 0}
 .jstats{max-width:720px}
 .jtools{display:flex;gap:10px;flex-wrap:wrap}
-.jtools input[type=search]{flex:1 1 260px;min-width:0}
+.jtools .jsearch{flex:1 1 260px;min-width:0}.jtools .jsearch input{width:100%}
 .jtools select{flex:0 1 240px;min-width:0}
 .jlist{display:grid;gap:14px}
 .jmonth{margin:14px 0 0;font-family:Cinzel,serif;font-size:16px;letter-spacing:.04em;color:var(--muted)}
@@ -435,3 +435,34 @@ main.enter{animation:viewin .22s ease-out}
   .nextbar:has(#p-next[hidden]){position:static;border-top:0;background:none;padding-inline:0;margin-inline:0}
   .quiz .layout{--cw:40px;gap:5px}
 }
+
+/* v11: desktop polish */
+:root{--hdr:0px;--gutter:max(4vw,16px);--edge:calc(var(--gutter) + max(0px, (100% - 1240px) / 2))}
+@media (min-width:761px){
+  .top{padding-left:var(--edge);padding-right:var(--edge)}
+  .hdr-actions{right:var(--edge)}
+  /* Next question stays in view once you have answered */
+  .nextbar:has(#p-next:not([hidden])){position:sticky;bottom:0;z-index:5;background:var(--bg);margin-top:12px;padding:12px 0 14px;border-top:1px solid var(--line)}
+  .quiz > .art,.flash > .art{position:sticky;top:calc(var(--hdr) + 16px)}
+  .today > div:last-child{max-width:760px}
+}
+@media (min-width:1280px){
+  :root{--hdr:66px}
+  .top{position:sticky;top:0;z-index:30;display:flex;align-items:stretch;gap:28px;padding-top:0;padding-bottom:0;min-height:var(--hdr);box-shadow:0 2px 12px rgb(0 0 0/.08)}
+  .brand{display:flex;align-items:center;padding:6px 0 0;flex:none}
+  .brand p{display:none}
+  .brand h1{font-size:25px;margin:0;white-space:nowrap}
+  .h1-more{display:none}
+  .top .tabs{align-self:flex-end;flex:0 1 auto;min-width:0;order:1}
+  .top .tabs a{padding:11px 13px}
+  .hdr-actions{position:static;align-self:center;flex:none;order:2;margin-left:auto}
+  .layoutwrap{top:calc(var(--hdr) + 12px)}
+  [id]{scroll-margin-top:calc(var(--hdr) + 12px)}
+}
+.hero-cards{margin-bottom:22px}
+.mcell{display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.mcell b{margin-bottom:0}
+kbd{font:600 12px/1 Inter,system-ui,sans-serif;padding:2px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--panel);color:var(--muted)}
+.searchwrap{position:relative}
+.searchwrap kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none}
+@media (hover:none),(max-width:760px){.searchwrap kbd{display:none}}

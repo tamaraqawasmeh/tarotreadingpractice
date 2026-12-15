@@ -690,6 +690,13 @@ const NAV_GROUP = { library: 'learn', patterns: 'learn', practice: 'practice', e
 const SUBNAV = { today: [['today', 'Today’s card'], ['journal', 'Journal']], learn: [['library', 'Card library'], ['patterns', 'Patterns']], practice: [['practice', 'Quiz'], ['exam', 'Exam'], ['flashcards', 'Flashcards']] };
 const routes = { home: renderHome, games: renderGames, play: () => practice && practice.active && practice.game ? drawPracticeQ() : renderGames(), today: renderToday, spreads: renderSpreads, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress, journal: h => renderJournal(h), account: () => renderAccount() };
 let cleanup = null;
+// "/" jumps to the search box on pages that have one (library, journal)
+document.addEventListener('keydown', e => {
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = document.activeElement; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  const q = document.getElementById('lib-q') || document.getElementById('j-q'); if (!q) return;
+  e.preventDefault(); q.focus(); q.select();
+});
 // Remember the scroll position of each history entry, so Back returns to where you were
 let navSeq = Date.now(), navCur = null;
 const scrollMem = {};
@@ -1062,7 +1069,7 @@ function renderLibrary(h) {
   const suitSel = h && h.startsWith('suit-') ? SUITS.find(s => s.toLowerCase() === h.slice(5)) : null;
   if (!sel && !suitSel) sel = C[0];
   view.innerHTML = `<div class="lib"><div>
-      <input type="search" id="lib-q" placeholder="Search names, keywords, text" value="${esc(libQuery)}" aria-label="Search cards" style="width:100%;margin-bottom:10px">
+      <span class="searchwrap" style="display:block;margin-bottom:10px"><input type="search" id="lib-q" placeholder="Search names, keywords, text" value="${esc(libQuery)}" aria-label="Search cards" style="width:100%"><kbd aria-hidden="true">/</kbd></span>
       <div class="cardlist" id="lib-list"></div>
     </div><div id="lib-detail"></div></div>`;
   const list = () => {
@@ -1809,7 +1816,7 @@ function renderJournal() {
     <div class="statgrid jstats"><div><b>${dayList.length}</b><span>daily cards</span></div><div><b>${reads.length}</b><span>saved readings</span></div><div><b>${learned}</b><span>days with learnings</span></div><div><b>${streak(days)}</b><span>day streak</span></div></div>
     ${top.length ? `<p class="muted">Cards that keep showing up: ${top.map(([id, n]) => `<button type="button" class="linkish" data-jc="${id}">${esc(byId[id].name)}</button> (${n}×)`).join(', ')}</p>` : ''}
     <div class="jtools">
-      <label class="sr" for="j-q">Search your journal</label><input type="search" id="j-q" placeholder="Search notes, questions, cards…" value="${esc(jQuery)}">
+      <label class="sr" for="j-q">Search your journal</label><span class="searchwrap jsearch"><input type="search" id="j-q" placeholder="Search notes, questions, cards…" value="${esc(jQuery)}"><kbd aria-hidden="true">/</kbd></span>
       <label class="sr" for="j-card">Card</label><select id="j-card"><option value="">All cards</option>${usedCards.map(c => `<option value="${c.id}" ${jCard === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
     </div>
     ${chipRow('jf', [['all', 'Everything'], ['day', 'Daily cards'], ['reading', 'Spreads'], ['learn', 'Learnings']], jFilter)}
