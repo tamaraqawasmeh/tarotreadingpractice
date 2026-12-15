@@ -317,3 +317,40 @@ a.tile:hover,.tile.game:hover{transform:translateY(-2px);box-shadow:0 10px 24px 
 .opt{transition:background .12s,border-color .12s,transform .08s}
 .opt:not(:disabled):active{transform:scale(.99)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- v8: UX round 2 ---------- */
+.top{position:relative}
+.themebtn{display:grid;place-items:center;position:absolute;top:14px;right:max(4vw,16px);width:44px;height:44px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer}
+.themebtn:hover{background:rgb(255 255 255/.18)}
+.brand{padding-right:56px}
+/* right/wrong marks, not colour alone */
+.opt.right::after,.opt.wrong::after{margin-left:auto;padding-left:10px;font-weight:700;font-size:18px;line-height:1.3}
+.opt.right::after{content:"✓";color:var(--ok)}
+.opt.wrong::after{content:"✗";color:var(--bad)}
+.run{color:var(--red);font-weight:700}
+/* feedback extras */
+details.more{margin:10px 0 4px;border-top:1px solid var(--line);padding-top:8px}
+details.more summary{cursor:pointer;font-weight:600;color:var(--blue)}
+details.more[open] summary{margin-bottom:6px}
+.kbdhint{font-size:13px;align-self:center}
+@media (hover:none),(max-width:760px){.kbdhint{display:none}}
+.quiz .art.multi svg,.quiz .art.multi img{filter:none}
+@media (max-width:760px){
+  /* compact art so the question sits above the fold */
+  .quiz .art.one,.flash .art{max-width:112px}
+  .quiz .art.multi{max-width:340px;margin:0 auto}
+  .quiz .art.one .crop{max-width:112px}
+  .flash .art{margin:0 auto}
+  /* next button always reachable */
+  .nextbar{position:sticky;bottom:0;z-index:5;background:var(--bg);margin:12px calc(-1 * max(4vw,16px)) 0;padding:10px max(4vw,16px) calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+  .nextbar .btn{flex:1}
+  .feedback{scroll-margin-top:12px}
+  /* library: the open card first, list below (unless searching) */
+  .lib{display:flex;flex-direction:column}
+  .lib > #lib-detail{order:-1}
+  .lib.searching > #lib-detail{order:1}
+  .detail .art{grid-template-columns:1fr 1fr;max-width:240px;margin:0 auto}
+  .foot{font-size:13px}
+  .themebtn{top:10px;width:40px;height:40px;font-size:18px}
+  .brand h1{font-size:clamp(20px,6vw,26px);white-space:nowrap}
+}

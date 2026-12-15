@@ -651,13 +651,14 @@ function explain(q) {
   const c = byId[q.card];
   const src = q.src ? `<p><b>From Holistic Tarot (${O(q.o).toLowerCase()}):</b> “${esc(unmask(q.src, c))}”</p>` : q.csrc ? `<p><b>From ${esc(BOOK[q.csrc.src])}:</b> “${esc(unmask(q.csrc.t, c))}”</p>` : '';
   const old = classicLine(c, q.o);
-  let extra = numberLine(c);
+  const patQ = TYPES[q.type].group === 'patterns';
+  let extra = patQ ? numberLine(c) : '';
   if (q.note) extra = `<p><b>Wen’s note:</b> “${esc(q.note.t)}”</p>` + extra;
   if (q.odd) extra += `<p class="muted">The other three are ${plural(q.odd.rank)} (${esc(PT.numbers[q.odd.rank].label)}): ${q.odd.cards.map(id => esc(byId[id].name)).join(', ')}.</p>`;
   if (q.other) { const b = byId[q.other]; extra += `<p class="muted"><b>${esc(b.name)}, ${O(q.o).toLowerCase()}:</b> ${esc(kw(b, q.o))}</p>`; }
   const sum = `<p><b>${O(q.o)} in short:</b> ${esc(q.o === 'u' ? c.summary_upright : c.summary_reversed)}</p>`;
   const el = c.arcana === 'Major' ? `<p class="muted">Element: ${esc(c.element)} (${esc(c.polarity)})${c.numbers ? '; relevant number(s): ' + esc(c.numbers) : ''}.</p>` : `<p class="muted">Suit of ${esc(c.suit)}: element ${esc(c.element)}.</p>`;
-  return `${src}<div class="kwgrid"><div class="kw"><small>${esc(c.name)} — upright</small>${esc(kw(c, 'u'))}</div><div class="kw"><small>${esc(c.name)} — reversed</small>${esc(kw(c, 'r'))}</div></div>${sum}${extra}${old}${el}<p><a href="#card-${c.id}">Read the full ${esc(c.name)} entry, with all four books</a></p>`;
+  return `${src}<div class="kwgrid"><div class="kw"><small>${esc(c.name)} — upright</small>${esc(kw(c, 'u'))}</div><div class="kw"><small>${esc(c.name)} — reversed</small>${esc(kw(c, 'r'))}</div></div>${sum}${extra}<details class="more"><summary>More on the ${esc(c.name.replace(/^The /, ''))}: number, element, Waite & Mathers</summary>${patQ ? '' : numberLine(c)}${old}${el}</details><p><a href="#card-${c.id}">Read the full entry, with all four books</a></p>`;
 }
 function classicLine(c, o) {
   const k = o === 'u' ? 'up' : 'rev';
@@ -774,9 +775,10 @@ function nextPractice() {
   p.recent.add(`${c.id}|${o}`); if (p.recent.size > 12) p.recent.delete(p.recent.values().next().value);
   p.q = makeQuestion(c, o, p.types); p.answered = false; p.choice = null;
   drawPracticeQ();
+  window.scrollTo({ top: 0 });
 }
 function qBody(q, n, total, extraHead = '') {
-  return `<div class="art">${artFor(q)}</div><div>
+  return `<div class="art ${['back', 'card', 'crop', 'suit'].includes(q.art) ? 'one' : 'multi'}">${artFor(q)}</div><div>
     <div class="qhead"><span>Question ${n}${total ? ' of ' + total : ''} · ${esc(TYPES[q.type].label)}</span>${extraHead}</div>
     ${total ? `<div class="progressbar"><i style="width:${pct(n - 1, total)}%"></i></div>` : ''}
     <p class="stem">${esc(q.stem)}</p>
@@ -787,8 +789,8 @@ function qBody(q, n, total, extraHead = '') {
 function drawPracticeQ() {
   if (cleanup) { cleanup(); cleanup = null; }
   const p = practice, q = p.q;
-  view.innerHTML = `<div class="quiz">${qBody(q, p.i + 1, p.total, `<span id="p-right">${p.right} correct</span>`)}<div id="fb"></div>
-    <div class="actions"><button class="btn primary" id="p-next" ${p.answered ? '' : 'hidden'}>Next question</button><button class="btn" id="p-end">End session</button></div></div></div>`;
+  view.innerHTML = `<div class="quiz">${qBody(q, p.i + 1, p.total, `<span id="p-right">${runLabel(p)}</span>`)}<div id="fb"></div>
+    <div class="actions nextbar"><button class="btn primary" id="p-next" ${p.answered ? '' : 'hidden'}>Next question</button><button class="btn" id="p-end">End session</button><span class="kbdhint muted">Keys: A–D to answer · Enter for next</span></div></div></div>`;
   view.querySelectorAll('.opt').forEach(b => b.onclick = () => answerPractice(+b.dataset.i));
   const qw = document.getElementById('q-write'); if (qw) { qw.oninput = () => { q.wrote = qw.value; }; document.getElementById('q-showopts').onclick = () => { q.shownOpts = true; drawPracticeQ(); }; }
   document.getElementById('p-next').onclick = () => { p.i++; nextPractice(); };
@@ -804,16 +806,18 @@ function drawPracticeQ() {
   document.addEventListener('keydown', keyh);
   cleanup = () => document.removeEventListener('keydown', keyh);
 }
+const runLabel = p => `${p.right} correct${p.run >= 3 ? ` · <span class="run">${p.run} in a row</span>` : ''}`;
 function answerPractice(i) {
   const p = practice; if (p.answered) return;
   p.answered = true; p.choice = i;
   const ok = i === p.q.answer;
-  if (ok) p.right++;
+  if (ok) { p.right++; p.run = (p.run || 0) + 1; } else p.run = 0;
   record(p.q.key, ok);
-  document.getElementById('p-right').textContent = `${p.right} correct`;
+  document.getElementById('p-right').innerHTML = runLabel(p);
   paintAnswer();
   document.getElementById('p-next').hidden = false;
-  document.getElementById('p-next').focus();
+  document.getElementById('p-next').focus({ preventScroll: true });
+  if (innerWidth <= 760) document.getElementById('fb').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 function paintAnswer() {
   const p = practice, q = p.q, ok = p.choice === q.answer;
@@ -1044,7 +1048,8 @@ function renderLibrary(h) {
     view.querySelectorAll('#lib-list button').forEach(b => b.onclick = () => { location.hash = '#card-' + b.dataset.id; });
   };
   list();
-  document.getElementById('lib-q').oninput = e => { libQuery = e.target.value; list(); if (sel) drawDetail(sel); };
+  const libEl = view.querySelector('.lib'); libEl.classList.toggle('searching', !!libQuery.trim());
+  document.getElementById('lib-q').oninput = e => { libQuery = e.target.value; libEl.classList.toggle('searching', !!libQuery.trim()); list(); if (sel) drawDetail(sel); };
   if (suitSel) drawSuit(suitSel); else drawDetail(sel);
 }
 function classicText(c) {
@@ -1398,6 +1403,21 @@ function historyHTML(past, days, fmtDay) {
   </section>`;
 }
 
+/* ---------- theme toggle ---------- */
+const THEME_ICON = {
+  auto: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
+  light: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg>',
+  dark: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg>',
+};
+const THEMES = [['auto', 'Auto theme'], ['light', 'Light theme'], ['dark', 'Dark theme']];
+function applyTheme() {
+  const t = prefs.theme || 'auto';
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  const b = document.getElementById('theme-btn');
+  if (b) { const lbl = THEMES.find(x => x[0] === t)[1]; b.setAttribute('aria-label', `${lbl}. Change theme`); b.title = lbl; b.innerHTML = THEME_ICON[t]; }
+}
+document.getElementById('theme-btn').onclick = () => { const i = THEMES.findIndex(x => x[0] === (prefs.theme || 'auto')); prefs.theme = THEMES[(i + 1) % 3][0]; savePrefs(); applyTheme(); };
+applyTheme();
 window.__tarot = { makeQuestion, TYPES, C, buildExam, maskOwn, PAIRS, landscape, topicLines }; // handy for debugging in the console
 route();
 }
