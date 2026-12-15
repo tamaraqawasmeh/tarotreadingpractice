@@ -22,14 +22,28 @@ const unmask = (t, c) => t.replace(/\[this card\]/g, 'the ' + c.name.replace(/^T
 const paras = list => list.flatMap(p => p.split(/ (?=(?:Compare|Contrast|Note|Note Also):)/));
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
 
+// Daily entries and saved readings get an updated-at stamp `u` whenever they change, so sync can tell which copy is newer.
+const LIST_KEYS = { 'ht.daily.v1': 'days', 'ht.readings.v1': 'reads' };
+const entriesOf = (k, v) => LIST_KEYS[k] === 'days' ? Object.entries(v || {}) : (v || []).map(r => [String(r.t), r]);
+const sansU = x => { const { u, ...r } = x || {}; return JSON.stringify(r); };
+let onStoreSet = null, applyingRemote = false;
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+  set(k, v) {
+    let prev = null;
+    if (LIST_KEYS[k] && v && !applyingRemote) {
+      prev = new Map(entriesOf(k, this.get(k, null))); const now = Date.now();
+      for (const [id, x] of entriesOf(k, v)) { const o = prev.get(id); if (!o || sansU(o) !== sansU(x)) x.u = now; else if (o.u) x.u = o.u; }
+    }
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+    if (onStoreSet && !applyingRemote) onStoreSet(k, v, prev);
+  }
 };
 const K = { stats: 'ht.stats.v1', leit: 'ht.leitner.v1', prefs: 'ht.prefs.v1', exams: 'ht.exams.v1', exam: 'ht.exam.v1' };
 let stats = store.get(K.stats, {});
 let leit = store.get(K.leit, {});
-let prefs = Object.assign({ scope: 'minor', orient: 'both', types: null, count: 20, adaptive: true, fscope: 'minor', forient: 'both' }, store.get(K.prefs, {}));
+const PREF_DEFAULTS = { scope: 'minor', orient: 'both', types: null, count: 20, adaptive: true, fscope: 'minor', forient: 'both' };
+let prefs = Object.assign({}, PREF_DEFAULTS, store.get(K.prefs, {}));
 
 function record(key, ok) {
   const s = stats[key] || (stats[key] = { n: 0, c: 0, t: 0 });
@@ -672,9 +686,9 @@ function answerLabel(q) {
 }
 
 /* ---------- router ---------- */
-const NAV_GROUP = { library: 'learn', patterns: 'learn', practice: 'practice', exam: 'practice', flashcards: 'practice', play: 'games' };
-const SUBNAV = { learn: [['library', 'Card library'], ['patterns', 'Patterns']], practice: [['practice', 'Quiz'], ['exam', 'Exam'], ['flashcards', 'Flashcards']] };
-const routes = { home: renderHome, games: renderGames, play: () => practice && practice.active && practice.game ? drawPracticeQ() : renderGames(), today: renderToday, spreads: renderSpreads, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress };
+const NAV_GROUP = { library: 'learn', patterns: 'learn', practice: 'practice', exam: 'practice', flashcards: 'practice', play: 'games', journal: 'today' };
+const SUBNAV = { today: [['today', 'Today’s card'], ['journal', 'Journal']], learn: [['library', 'Card library'], ['patterns', 'Patterns']], practice: [['practice', 'Quiz'], ['exam', 'Exam'], ['flashcards', 'Flashcards']] };
+const routes = { home: renderHome, games: renderGames, play: () => practice && practice.active && practice.game ? drawPracticeQ() : renderGames(), today: renderToday, spreads: renderSpreads, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress, journal: h => renderJournal(h), account: () => renderAccount() };
 let cleanup = null;
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
@@ -1138,7 +1152,7 @@ function renderProgress() {
   view.querySelectorAll('.mcell').forEach(b => b.onclick = () => { location.hash = '#card-' + b.dataset.id; });
   document.getElementById('pg-weak').onclick = () => { location.hash = '#practice'; startPractice(weakest(20)); };
   document.getElementById('pg-reset').onclick = () => {
-    document.getElementById('pg-confirm').innerHTML = `<div class="feedback bad"><p>Erase all quiz stats, flashcard boxes and exam history on this device?</p><div class="actions"><button class="btn primary" id="pg-yes">Erase</button><button class="btn" id="pg-no">Cancel</button></div></div>`;
+    document.getElementById('pg-confirm').innerHTML = `<div class="feedback bad"><p>Erase all quiz stats, flashcard boxes and exam history${user ? ' on this device and in your account' : ' on this device'}? Your journal is kept.</p><div class="actions"><button class="btn primary" id="pg-yes">Erase</button><button class="btn" id="pg-no">Cancel</button></div></div>`;
     document.getElementById('pg-yes').onclick = () => { stats = {}; leit = {}; store.set(K.stats, stats); store.set(K.leit, leit); store.set(K.exams, []); renderProgress(); };
     document.getElementById('pg-no').onclick = () => { document.getElementById('pg-confirm').innerHTML = ''; };
   };
@@ -1188,13 +1202,14 @@ function renderHome() {
   next.push(['#games', 'Play story mode', 'Turn three cards into one story.']);
   const MODES = [
     ['#today', 'Today', 'major-19', 'One card a day, with a morning reading and an evening reflection.'],
+    ['#journal', 'Journal', 'major-9', 'Your daily pulls, readings and what you learned, in one timeline.'],
     ['#spreads', 'Spreads', 'major-10', 'Deal Wen’s spreads, from one card to the Celtic Cross, and read them.'],
     ['#practice', 'Quiz', 'cups-seven', '26 question types on meanings, keywords, pictures and patterns.'],
     ['#exam', 'Exam', 'major-11', '60 questions in 75 minutes, with a score report.'],
     ['#flashcards', 'Flashcards', 'major-2', 'Spaced repetition for all 156 card + orientation pairs.'],
     ['#games', 'Games', 'major-0', 'Story mode, odd one out, look-alikes and more.'],
     ['#patterns', 'Patterns', 'wands-five', 'Numbers, court ranks, and cards that look alike.'],
-    ['#library', 'Library', 'major-9', 'Every card in Wen, Waite, Mathers and Ouspensky.'],
+    ['#library', 'Library', 'major-5', 'Every card in Wen, Waite, Mathers and Ouspensky.'],
     ['#progress', 'Progress', 'major-21', 'Your mastery grid and weak spots.'],
   ];
   view.innerHTML = `<section class="home-hero">
@@ -1289,7 +1304,7 @@ function drawReading() {
     const log = store.get(K.readings, []);
     const rec = { t: r.t, sp: r.sp, q: (r.topic ? `[${r.topic}] ` : '') + r.q, cards: r.cards.map(x => [x.c.id, x.o]), notes: r.cards.map(x => x.note), story: r.story };
     const i = log.findIndex(x => x.t === r.t); if (i >= 0) log[i] = rec; else log.push(rec);
-    store.set(K.readings, log.slice(-100)); r.saved = true; keep();
+    store.set(K.readings, log.slice(-1000)); r.saved = true; keep();
   };
   if (el('r-quiz')) el('r-quiz').onclick = () => { const pairs = r.cards.map(x => [x.c, x.o]); location.hash = '#practice'; startPractice(shuffle([...pairs, ...pairs])); };
 }
@@ -1367,7 +1382,7 @@ function renderToday(h) {
     </div></div>${historyHTML(past, days, fmtDay)}`;
     document.getElementById('d-draw').onclick = () => {
       const c = pick(C), o = Math.random() < .5 ? 'u' : 'r';
-      days[today] = { id: c.id, o, am: '', pm: '', shown: false, t: Date.now() }; save(); justDrawn = true; renderToday();
+      days[today] = { id: c.id, o, am: '', pm: '', learn: '', shown: false, t: Date.now() }; save(); justDrawn = true; renderToday();
     };
     return;
   }
@@ -1383,11 +1398,13 @@ function renderToday(h) {
     : `<div class="actions"><button class="btn" id="d-show">Show the book’s meaning</button></div>`}
     <label for="d-pm"><b>Evening:</b> how did it show up today?</label>
     <textarea id="d-pm" rows="3" placeholder="Reflect tonight…">${esc(e.pm)}</textarea>
-    <p class="muted" id="d-saved" aria-live="polite">Saved on this device.</p>
+    <label for="d-learn"><b>What I learned today:</b> about this card, a reading, or tarot in general</label>
+    <textarea id="d-learn" rows="3" placeholder="A symbol I noticed, a meaning that clicked, a question to follow up…">${esc(e.learn || '')}</textarea>
+    <p class="muted savenote" aria-live="polite">${saveNote()}</p>
     <div class="actions"><button class="btn primary" id="d-quiz">Quiz me on this card</button></div>
   </div></div>${historyHTML(past, days, fmtDay)}`;
   const bind = (id, f) => { let tm; document.getElementById(id).oninput = ev => { e[f] = ev.target.value; clearTimeout(tm); tm = setTimeout(save, 300); }; };
-  bind('d-am', 'am'); bind('d-pm', 'pm');
+  bind('d-am', 'am'); bind('d-pm', 'pm'); bind('d-learn', 'learn');
   const sh = document.getElementById('d-show'); if (sh) sh.onclick = () => { e.shown = true; save(); renderToday(); };
   document.getElementById('d-quiz').onclick = () => { location.hash = '#practice'; startPractice([[c, o], [c, flip(o)], [c, o], [c, flip(o)], [c, o], [c, o]]); };
   cleanup = save;
@@ -1396,11 +1413,441 @@ function historyHTML(past, days, fmtDay) {
   if (!past.length) return '';
   const counts = {}; past.forEach(k => { const id = days[k].id; counts[id] = (counts[id] || 0) + 1; });
   const rep = Object.entries(counts).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  return `<section class="panel journal"><h3>Journal</h3>
+  return `<section class="panel journal"><div class="jhead"><h3>Recent days</h3><a href="#journal">Open your journal →</a></div>
     ${rep.length ? `<p class="muted">Cards that keep showing up: ${rep.map(([id, n]) => `${esc(byId[id].name)} (${n}×)`).join(', ')}</p>` : ''}
-    ${past.slice(0, 60).map(k => { const x = days[k], c = byId[x.id]; return `<details><summary><span>${esc(fmtDay(k))}</span> <b>${esc(c.name)}</b>, ${O(x.o).toLowerCase()}</summary>
-      <div class="jrow"><div class="mini">${cardSVG(c, x.o)}</div><div>${x.am ? `<p><b>Morning:</b> ${esc(x.am)}</p>` : ''}${x.pm ? `<p><b>Evening:</b> ${esc(x.pm)}</p>` : ''}${!x.am && !x.pm ? '<p class="muted">No notes.</p>' : ''}<p class="muted">${esc(kw(c, x.o))} · <a href="#card-${c.id}">entry</a></p></div></div></details>`; }).join('')}
+    ${past.slice(0, 7).map(k => { const x = days[k], c = byId[x.id]; return `<details><summary><span>${esc(fmtDay(k))}</span> <b>${esc(c.name)}</b>, ${O(x.o).toLowerCase()}</summary>
+      <div class="jrow"><div class="mini">${cardSVG(c, x.o)}</div><div>${x.am ? `<p><b>Morning:</b> ${esc(x.am)}</p>` : ''}${x.pm ? `<p><b>Evening:</b> ${esc(x.pm)}</p>` : ''}${x.learn ? `<p><b>Learned:</b> ${esc(x.learn)}</p>` : ''}${!x.am && !x.pm && !x.learn ? '<p class="muted">No notes.</p>' : ''}<p class="muted">${esc(kw(c, x.o))} · <a href="#card-${c.id}">entry</a></p></div></div></details>`; }).join('')}
   </section>`;
+}
+
+/* ---------- accounts + sync (Supabase, optional) ---------- */
+// Local-first: everything is saved in this browser as before. When signed in, changes are also
+// pushed to the person's own rows in Supabase (row-level security keeps them private) and
+// pulled back on other devices.
+const CFG = window.TAROT_CONFIG || {};
+const AUTH_ON = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
+const SYNC_KEY = 'ht.sync.v1';
+const STATE_KEYS = { stats: K.stats, leitner: K.leit, prefs: K.prefs, exams: K.exams, games: K.games };
+const STATE_SET = new Set(Object.values(STATE_KEYS));
+let sb = null, user = null, authReady = !AUTH_ON, recovering = false;
+let sync = { busy: false, again: false, status: 'idle', err: '', timer: null };
+const syncState = () => Object.assign({ uid: null, at: 0, state: false, days: [], reads: [], delDays: [], delReads: [] }, store.get(SYNC_KEY, {}));
+const saveSync = st => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(st)); } catch {} };
+const iso = ms => new Date(ms || Date.now()).toISOString();
+const uniq = a => [...new Set(a)];
+
+onStoreSet = (k, v, prev) => {
+  if (!user) return;
+  const st = syncState();
+  if (STATE_SET.has(k)) st.state = true;
+  else if (LIST_KEYS[k]) {
+    const kind = LIST_KEYS[k], del = kind === 'days' ? 'delDays' : 'delReads', now = new Map(entriesOf(k, v));
+    for (const [id, x] of now) if (!prev || !prev.has(id) || prev.get(id).u !== x.u) st[kind].push(id);
+    if (prev) for (const id of prev.keys()) if (!now.has(id)) st[del].push(id);
+    st[kind] = uniq(st[kind]); st[del] = uniq(st[del]);
+  } else return;
+  saveSync(st);
+  clearTimeout(sync.timer); sync.timer = setTimeout(pushDirty, 1500);
+};
+
+const dayRow = (uid, day, x) => ({ user_id: uid, day, card_id: x.id, orientation: x.o, morning: x.am || '', evening: x.pm || '', learnings: x.learn || '', revealed: !!x.shown, created_at: iso(x.t), updated_at: iso(x.u || x.t) });
+const rowDay = r => [r.day, { id: r.card_id, o: r.orientation, am: r.morning || '', pm: r.evening || '', learn: r.learnings || '', shown: !!r.revealed, t: Date.parse(r.created_at), u: Date.parse(r.updated_at) }];
+const readRow = (uid, x) => ({ user_id: uid, client_id: x.t, spread: x.sp, question: x.q || '', cards: x.cards, notes: x.notes || [], story: x.story || '', created_at: iso(x.t), updated_at: iso(x.u || x.t) });
+const rowRead = r => ({ t: Number(r.client_id), sp: r.spread, q: r.question || '', cards: r.cards, notes: r.notes || [], story: r.story || '', u: Date.parse(r.updated_at) });
+const newer = (a, b) => ((a && (a.u || a.t)) || 0) >= ((b && (b.u || b.t)) || 0) ? a : b;
+
+// Combine two copies of the progress data (used on first sign-in, after offline edits, and for backup import)
+function mergeState(L, S) {
+  const by = (a, b, f) => { const o = Object.assign({}, b); for (const [k, x] of Object.entries(a || {})) o[k] = o[k] ? f(x, o[k]) : x; return o; };
+  const ex = new Map(); [...(S.exams || []), ...(L.exams || [])].forEach(e => ex.set(e.t, e));
+  return {
+    stats: by(L.stats, S.stats, (x, y) => (x.n || 0) >= (y.n || 0) ? x : y),
+    leitner: by(L.leitner, S.leitner, (x, y) => (x.due || 0) >= (y.due || 0) ? x : y),
+    prefs: Object.assign({}, S.prefs, L.prefs),
+    exams: [...ex.values()].sort((a, b) => a.t - b.t).slice(-30),
+    games: by(L.games, S.games, (x, y) => Math.max(x, y)),
+  };
+}
+const localState = () => ({ stats: store.get(K.stats, {}), leitner: store.get(K.leit, {}), prefs: store.get(K.prefs, {}), exams: store.get(K.exams, []), games: store.get(K.games, {}) });
+function reloadMemory() {
+  stats = store.get(K.stats, {}); leit = store.get(K.leit, {});
+  prefs = Object.assign({}, PREF_DEFAULTS, store.get(K.prefs, {})); applyTheme();
+}
+function applyLocal(state, days, reads) {
+  applyingRemote = true;
+  try {
+    if (state) for (const [f, k] of Object.entries(STATE_KEYS)) if (state[f] !== undefined) store.set(k, state[f]);
+    if (days) store.set(K.daily, days);
+    if (reads) store.set(K.readings, reads.sort((a, b) => a.t - b.t));
+  } finally { applyingRemote = false; }
+  reloadMemory();
+}
+const fingerprint = () => [K.stats, K.leit, K.prefs, K.exams, K.games, K.daily, K.readings].map(k => localStorage.getItem(k) || '').join('\u0001');
+function refreshIfSafe() {
+  const tab = (location.hash || '#home').slice(1);
+  const typing = document.activeElement && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName);
+  if (typing || (practice && practice.active) || reading || ['exam', 'play', 'practice', 'flashcards'].includes(tab)) return;
+  const y = window.scrollY; route(); window.scrollTo({ top: y });
+}
+
+// Full sync: pull everything, merge with local changes, push what the server is missing
+async function syncNow() {
+  if (!sb || !user) return;
+  if (sync.busy) { sync.again = true; return; }
+  sync.busy = true; setSync('syncing');
+  const uid = user.id;
+  let taken = null;
+  try {
+    const [a, b, c] = await Promise.all([
+      sb.from('user_state').select('*').eq('user_id', uid).maybeSingle(),
+      sb.from('journal_entries').select('*').eq('user_id', uid),
+      sb.from('readings').select('*').eq('user_id', uid)]);
+    for (const r of [a, b, c]) if (r.error) throw r.error;
+    if (!user || user.id !== uid) return;
+    const before = fingerprint();
+    const st = syncState(), first = st.uid !== uid;
+    taken = { state: st.state, days: st.days, reads: st.reads, delDays: st.delDays, delReads: st.delReads };
+    saveSync(Object.assign(st, { uid, state: false, days: [], reads: [], delDays: [], delReads: [] }));
+    // progress
+    const S = a.data, L = localState();
+    let M, pushState = false;
+    if (!S) { M = L; pushState = true; }
+    else if (first || taken.state) { M = mergeState(L, S); pushState = true; }
+    else M = { stats: S.stats, leitner: S.leitner, prefs: S.prefs, exams: S.exams, games: S.games };
+    // journal days
+    const ld = store.get(K.daily, {}), rd = Object.fromEntries(b.data.map(rowDay)), days = Object.assign({}, rd), pushDays = [];
+    const dirtyD = new Set(first ? Object.keys(ld) : taken.days);
+    for (const [d, x] of Object.entries(ld)) if (dirtyD.has(d) && newer(x, rd[d]) === x) { days[d] = x; pushDays.push(d); }
+    const delDays = first ? [] : taken.delDays.filter(d => !dirtyD.has(d) || !ld[d]);
+    delDays.forEach(d => delete days[d]);
+    // readings
+    const lr = new Map(store.get(K.readings, []).map(x => [String(x.t), x])), rr = new Map(c.data.map(r => [String(r.client_id), rowRead(r)]));
+    const reads = new Map(rr), pushReads = [], dirtyR = new Set(first ? [...lr.keys()] : taken.reads);
+    for (const [t, x] of lr) if (dirtyR.has(t) && newer(x, rr.get(t)) === x) { reads.set(t, x); pushReads.push(t); }
+    const delReads = first ? [] : taken.delReads.filter(t => !lr.has(t));
+    delReads.forEach(t => reads.delete(t));
+    applyLocal(M, days, [...reads.values()]);
+    // push
+    const ops = [];
+    if (pushState) ops.push(sb.from('user_state').upsert({ user_id: uid, ...M, updated_at: iso() }, { onConflict: 'user_id' }));
+    if (pushDays.length) ops.push(sb.from('journal_entries').upsert(pushDays.map(d => dayRow(uid, d, days[d])), { onConflict: 'user_id,day' }));
+    if (pushReads.length) ops.push(sb.from('readings').upsert(pushReads.map(t => readRow(uid, reads.get(t))), { onConflict: 'user_id,client_id' }));
+    if (delDays.length) ops.push(sb.from('journal_entries').delete().eq('user_id', uid).in('day', delDays));
+    if (delReads.length) ops.push(sb.from('readings').delete().eq('user_id', uid).in('client_id', delReads.map(Number)));
+    const res = await Promise.all(ops);
+    for (const r of res) if (r.error) throw r.error;
+    taken = null;
+    const s2 = syncState(); s2.at = Date.now(); saveSync(s2);
+    setSync('idle');
+    if (fingerprint() !== before) refreshIfSafe();
+  } catch (e) {
+    syncFailed(e, taken);
+  } finally {
+    sync.busy = false;
+    if (sync.again) { sync.again = false; setTimeout(syncNow, 0); }
+  }
+}
+// Quick push of local changes only (after each edit)
+async function pushDirty() {
+  if (!sb || !user) return;
+  if (sync.busy) { sync.again = true; return; }
+  const st = syncState();
+  if (st.uid !== user.id) return syncNow();
+  if (!st.state && !st.days.length && !st.reads.length && !st.delDays.length && !st.delReads.length) return;
+  sync.busy = true; setSync('syncing');
+  const uid = user.id, taken = { state: st.state, days: st.days, reads: st.reads, delDays: st.delDays, delReads: st.delReads };
+  saveSync(Object.assign(st, { state: false, days: [], reads: [], delDays: [], delReads: [] }));
+  try {
+    const days = store.get(K.daily, {}), reads = new Map(store.get(K.readings, []).map(x => [String(x.t), x]));
+    const d = taken.days.filter(k => days[k]), r = taken.reads.filter(k => reads.has(k));
+    const ops = [];
+    if (taken.state) ops.push(sb.from('user_state').upsert({ user_id: uid, ...localState(), updated_at: iso() }, { onConflict: 'user_id' }));
+    if (d.length) ops.push(sb.from('journal_entries').upsert(d.map(k => dayRow(uid, k, days[k])), { onConflict: 'user_id,day' }));
+    if (r.length) ops.push(sb.from('readings').upsert(r.map(k => readRow(uid, reads.get(k))), { onConflict: 'user_id,client_id' }));
+    const dd = taken.delDays.filter(k => !days[k]), dr = taken.delReads.filter(k => !reads.has(k));
+    if (dd.length) ops.push(sb.from('journal_entries').delete().eq('user_id', uid).in('day', dd));
+    if (dr.length) ops.push(sb.from('readings').delete().eq('user_id', uid).in('client_id', dr.map(Number)));
+    const res = await Promise.all(ops);
+    for (const x of res) if (x.error) throw x.error;
+    const s2 = syncState(); s2.at = Date.now(); saveSync(s2);
+    setSync('idle');
+  } catch (e) {
+    syncFailed(e, taken);
+  } finally {
+    sync.busy = false;
+    if (sync.again) { sync.again = false; setTimeout(pushDirty, 0); }
+  }
+}
+function syncFailed(e, taken) {
+  if (taken) { const st = syncState(); st.state = st.state || taken.state; for (const f of ['days', 'reads', 'delDays', 'delReads']) st[f] = uniq([...st[f], ...taken[f]]); saveSync(st); }
+  const offline = !navigator.onLine || /fetch|network/i.test(String(e && e.message));
+  setSync(offline ? 'offline' : 'error', offline ? '' : String((e && e.message) || e));
+}
+const pending = () => { const st = syncState(); return st.state || st.days.length + st.reads.length + st.delDays.length + st.delReads.length > 0; };
+function setSync(status, err = '') { sync.status = status; sync.err = err; paintAcct(); }
+function ago(ms) {
+  if (!ms) return 'not yet';
+  const s = Math.round((Date.now() - ms) / 1000);
+  return s < 45 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(ms).toLocaleDateString();
+}
+function syncLine() {
+  if (!user) return 'Saved in this browser.';
+  if (sync.status === 'syncing') return 'Saving to your account…';
+  if (sync.status === 'offline') return 'Offline. Saved in this browser; it will sync when you’re back online.';
+  if (sync.status === 'error') return `Couldn’t sync: ${sync.err}. Saved in this browser; it will retry.`;
+  return pending() ? 'Saved in this browser, syncing shortly.' : `Saved to your account (synced ${ago(syncState().at)}).`;
+}
+function saveNote() { return esc(user ? syncLine() : AUTH_ON ? 'Saved in this browser. Sign in to keep it in your account.' : 'Saved in this browser.'); }
+
+const ACCT_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+function paintAcct() {
+  const b = document.getElementById('acct-btn');
+  if (b) {
+    const label = !AUTH_ON ? 'Backup' : user ? 'Account' : 'Sign in';
+    const dot = user ? (sync.status === 'error' ? 'err' : sync.status === 'offline' || pending() ? 'wait' : 'ok') : '';
+    b.innerHTML = `${ACCT_ICON}<span class="acct-label">${label}</span>${dot ? `<span class="dot ${dot}" aria-hidden="true"></span>` : ''}`;
+    b.setAttribute('aria-label', user ? `Account: ${user.email}. ${syncLine()}` : label);
+    b.title = user ? `${user.email}\n${syncLine()}` : label;
+  }
+  document.querySelectorAll('.savenote').forEach(el => { el.innerHTML = saveNote(); });
+  const s = document.getElementById('ac-sync'); if (s) s.textContent = syncLine();
+}
+
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src)); document.head.appendChild(s); });
+}
+async function initAuth() {
+  if (!AUTH_ON) return;
+  try {
+    if (!window.supabase) await loadScript('vendor/supabase.js?v=2.120.1');
+    sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'ht.auth' } });
+  } catch (e) { authReady = true; sync.err = String(e.message || e); setSync('error', sync.err); return; }
+  sb.auth.onAuthStateChange((ev, session) => {
+    const was = user && user.id;
+    user = session ? session.user : null;
+    authReady = true;
+    // never call Supabase inside this callback: defer
+    setTimeout(() => {
+      if (ev === 'PASSWORD_RECOVERY') { recovering = true; if (location.hash !== '#account') location.hash = '#account'; else route(); }
+      paintAcct();
+      if (user && user.id !== was) syncNow();
+      if (['SIGNED_IN', 'SIGNED_OUT', 'INITIAL_SESSION', 'USER_UPDATED'].includes(ev) && location.hash === '#account') route();
+    }, 0);
+  });
+  window.addEventListener('online', () => { if (user) syncNow(); });
+  document.addEventListener('visibilitychange', () => { if (user && document.visibilityState === 'visible' && Date.now() - syncState().at > 60000) syncNow(); });
+}
+
+/* ---------- account page ---------- */
+let acctTab = 'in', acctMsg = null;
+const friendly = e => {
+  const m = String((e && e.message) || e);
+  if (/invalid login/i.test(m)) return 'That email and password don’t match an account.';
+  if (/not confirmed/i.test(m)) return 'Please confirm your email first: open the link Supabase sent you, then sign in.';
+  if (/rate limit|too many/i.test(m)) return 'Too many emails or attempts for now. Please wait a few minutes and try again.';
+  if (/already registered/i.test(m)) return 'There is already an account with that email. Try signing in instead.';
+  if (/fetch|network/i.test(m)) return 'Couldn’t reach the sign-in server. Check your connection.';
+  return m;
+};
+const backHome = () => location.origin + location.pathname;
+function renderAccount() {
+  const msg = acctMsg ? `<div class="feedback ${acctMsg[0]}" role="status"><p>${esc(acctMsg[1])}</p></div>` : '';
+  acctMsg = null;
+  const backup = `<section class="panel"><h3>Backup</h3>
+    <p class="muted">Download everything (journal, readings, progress, flashcards, exam history) as one file, or load a backup. Loading adds to what’s here; nothing is erased.</p>
+    <div class="actions"><button class="btn" id="ac-export">Download backup</button><label class="btn" for="ac-import">Load a backup</label><input type="file" id="ac-import" accept="application/json,.json" class="sr"></div>
+    <p class="muted" id="ac-bmsg" aria-live="polite"></p></section>`;
+  let main;
+  if (!AUTH_ON) {
+    main = `<section class="panel"><h2>Your data</h2><p>Sign-in isn’t set up on this copy of the trainer, so your journal and progress are saved in this browser only.</p>
+      <p class="muted">To turn on accounts, add your Supabase project URL and public key to the <code>.env</code> file, as the README explains.</p></section>`;
+  } else if (!authReady) {
+    main = `<section class="panel"><h2>Account</h2><p class="muted">Connecting…</p></section>`;
+  } else if (recovering) {
+    main = `<section class="panel narrow"><h2>Choose a new password</h2>
+      <form id="ac-newpw"><label for="ac-pw1">New password</label><input type="password" id="ac-pw1" autocomplete="new-password" minlength="6" required>
+      <div class="actions"><button class="btn primary">Save password</button></div></form></section>`;
+  } else if (user) {
+    const st = syncState();
+    main = `<section class="panel"><h2>Your account</h2>
+      <p>Signed in as <b>${esc(user.email)}</b>.</p>
+      <p id="ac-sync" class="muted" aria-live="polite">${esc(syncLine())}</p>
+      <p class="muted">Your daily cards, reflections, learnings, saved readings, quiz stats, flashcards, exam history and game scores are kept in your account and sync across your devices. Only you can read them.</p>
+      <div class="actions"><button class="btn primary" id="ac-syncnow">Sync now</button><a class="btn" href="#journal">Open your journal</a><button class="btn" id="ac-out">Sign out</button></div>
+      <div id="ac-confirm"></div>
+      <details class="more"><summary>Change password</summary><form id="ac-newpw"><label for="ac-pw1">New password</label><input type="password" id="ac-pw1" autocomplete="new-password" minlength="6" required><div class="actions"><button class="btn">Update password</button></div></form></details>
+      ${st.at ? '' : '<p class="muted">First sync: anything you saved in this browser before signing in is added to your account.</p>'}</section>`;
+  } else {
+    const t = acctTab;
+    main = `<section class="panel narrow"><h2>${t === 'up' ? 'Create your account' : t === 'reset' ? 'Reset your password' : 'Sign in'}</h2>
+      <p class="muted">${t === 'reset' ? 'We’ll email you a link to choose a new password.' : 'Keep your journal and progress in your own account, and pick up on any device. Anything you’ve already saved in this browser is added to your account when you sign in.'}</p>
+      ${t === 'reset' ? '' : chipRow('at', [['in', 'Sign in'], ['up', 'Create account']], t)}
+      <form id="ac-form">
+        <label for="ac-email">Email</label><input type="email" id="ac-email" autocomplete="email" required>
+        ${t === 'reset' ? '' : `<label for="ac-pw">Password</label><input type="password" id="ac-pw" autocomplete="${t === 'up' ? 'new-password' : 'current-password'}" minlength="6" required>${t === 'up' ? '<p class="muted small">At least 6 characters.</p>' : ''}`}
+        <div class="actions"><button class="btn primary" id="ac-go">${t === 'up' ? 'Create account' : t === 'reset' ? 'Send reset link' : 'Sign in'}</button>
+        ${t === 'in' ? '<button type="button" class="btn link" id="ac-forgot">Forgot password?</button>' : t === 'reset' ? '<button type="button" class="btn link" id="ac-back">Back to sign in</button>' : ''}</div>
+      </form></section>`;
+  }
+  view.innerHTML = `<div class="account">${msg}${main}${backup}</div>`;
+  const $ = id => document.getElementById(id);
+  view.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { acctTab = b.dataset.at; renderAccount(); });
+  if ($('ac-forgot')) $('ac-forgot').onclick = () => { acctTab = 'reset'; renderAccount(); };
+  if ($('ac-back')) $('ac-back').onclick = () => { acctTab = 'in'; renderAccount(); };
+  const busy = (btn, on, text) => { btn.disabled = on; if (text) btn.textContent = text; };
+  if ($('ac-form')) $('ac-form').onsubmit = async ev => {
+    ev.preventDefault();
+    const email = $('ac-email').value.trim(), pw = $('ac-pw') && $('ac-pw').value, go = $('ac-go'), label = go.textContent;
+    busy(go, true, 'One moment…');
+    try {
+      if (acctTab === 'in') {
+        const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+        if (error) throw error;
+        acctMsg = ['good', 'Signed in. Syncing your journal and progress…'];
+      } else if (acctTab === 'up') {
+        const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: backHome() } });
+        if (error) throw error;
+        if (data.session) acctMsg = ['good', 'Account created and signed in. Syncing…'];
+        else { acctMsg = ['good', `Check ${email} for a confirmation link, then come back and sign in.`]; acctTab = 'in'; }
+      } else {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: backHome() });
+        if (error) throw error;
+        acctMsg = ['good', `If ${email} has an account, a reset link is on its way. Open it in this browser.`]; acctTab = 'in';
+      }
+      renderAccount();
+    } catch (e) { acctMsg = ['bad', friendly(e)]; busy(go, false, label); renderAccount(); }
+  };
+  if ($('ac-newpw')) $('ac-newpw').onsubmit = async ev => {
+    ev.preventDefault();
+    const { error } = await sb.auth.updateUser({ password: $('ac-pw1').value });
+    acctMsg = error ? ['bad', friendly(error)] : ['good', 'Password updated.'];
+    if (!error) recovering = false;
+    renderAccount();
+  };
+  if ($('ac-syncnow')) $('ac-syncnow').onclick = () => syncNow();
+  if ($('ac-out')) $('ac-out').onclick = () => {
+    const warn = pending() ? '<p><b>Some changes haven’t reached your account yet.</b> Sync first if you can, or they’ll be lost when you sign out.</p>' : '';
+    $('ac-confirm').innerHTML = `<div class="feedback bad">${warn}<p>Signing out removes your journal and progress from this browser. They stay safe in your account.</p><div class="actions"><button class="btn primary" id="ac-outyes">Sign out</button><button class="btn" id="ac-outno">Cancel</button></div></div>`;
+    $('ac-outno').onclick = () => { $('ac-confirm').innerHTML = ''; };
+    $('ac-outyes').onclick = async () => {
+      clearTimeout(sync.timer);
+      try { await sb.auth.signOut(); } catch {}
+      user = null;
+      [K.stats, K.leit, K.prefs, K.exams, K.exam, K.games, K.daily, K.readings, SYNC_KEY].forEach(k => localStorage.removeItem(k));
+      const theme = prefs.theme; reloadMemory(); if (theme) { prefs.theme = theme; savePrefs(); applyTheme(); }
+      exam = null; practice = null; reading = null;
+      acctMsg = ['good', 'Signed out.']; setSync('idle'); renderAccount();
+    };
+  };
+  $('ac-export').onclick = () => {
+    const data = {}; [K.stats, K.leit, K.prefs, K.exams, K.games, K.daily, K.readings].forEach(k => { const v = store.get(k, null); if (v !== null) data[k] = v; });
+    const blob = new Blob([JSON.stringify({ app: 'holistic-tarot-trainer', version: 1, exported: new Date().toISOString(), data }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tarot-journal-${dayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('ac-import').onchange = async ev => {
+    const f = ev.target.files[0], out = $('ac-bmsg'); if (!f) return;
+    try {
+      const j = JSON.parse(await f.text()), d = j && j.data;
+      if (!d || j.app !== 'holistic-tarot-trainer') throw new Error('This isn’t a backup from this trainer.');
+      const L = localState(), F = { stats: d[K.stats] || {}, leitner: d[K.leit] || {}, prefs: d[K.prefs] || {}, exams: d[K.exams] || [], games: d[K.games] || {} };
+      const M = mergeState(L, F);
+      for (const [f2, k] of Object.entries(STATE_KEYS)) store.set(k, M[f2]);
+      const days = store.get(K.daily, {}); let nd = 0;
+      for (const [k, x] of Object.entries(d[K.daily] || {})) if (x && byId[x.id] && /^\d{4}-\d\d-\d\d$/.test(k) && newer(x, days[k]) === x && sansU(x) !== sansU(days[k])) { days[k] = x; nd++; }
+      store.set(K.daily, days);
+      const reads = new Map(store.get(K.readings, []).map(x => [x.t, x])); let nr = 0;
+      for (const x of d[K.readings] || []) if (x && x.t && Array.isArray(x.cards) && newer(x, reads.get(x.t)) === x && sansU(x) !== sansU(reads.get(x.t))) { reads.set(x.t, x); nr++; }
+      store.set(K.readings, [...reads.values()].sort((a, b) => a.t - b.t));
+      reloadMemory();
+      out.textContent = `Backup loaded: ${nd} journal day${nd === 1 ? '' : 's'} and ${nr} reading${nr === 1 ? '' : 's'} added or updated, progress combined.`;
+    } catch (e) { out.textContent = 'Couldn’t load that file: ' + (e.message || e); }
+    ev.target.value = '';
+  };
+}
+
+/* ---------- journal ---------- */
+let jFilter = 'all', jQuery = '', jCard = '', jEdit = null, jLimit = 40;
+function renderJournal() {
+  const days = store.get(K.daily, {}), reads = store.get(K.readings, []);
+  const fmt = d => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const items = [
+    ...Object.entries(days).filter(([, x]) => byId[x.id]).map(([k, x]) => ({ kind: 'day', key: k, at: new Date(k + 'T12:00'), x, cards: [x.id], text: [x.am, x.pm, x.learn].join(' ') })),
+    ...reads.filter(r => PT.spreads.some(s => s.id === r.sp) && r.cards.every(([id]) => byId[id])).map(r => ({ kind: 'reading', key: String(r.t), at: new Date(r.t), x: r, cards: r.cards.map(c => c[0]), text: [r.q, r.story, ...(r.notes || [])].join(' ') })),
+  ].sort((a, b) => b.at - a.at || (a.kind === 'day' ? -1 : 1));
+  const q = jQuery.trim().toLowerCase();
+  const shown = items.filter(it => (jFilter === 'all' || (jFilter === 'learn' ? it.kind === 'day' && it.x.learn : it.kind === jFilter))
+    && (!jCard || it.cards.includes(jCard))
+    && (!q || (it.text + ' ' + it.cards.map(id => byId[id].name).join(' ')).toLowerCase().includes(q)));
+  const dayList = Object.values(days), learned = dayList.filter(x => x.learn).length;
+  const counts = {}; items.forEach(it => it.cards.forEach(id => counts[id] = (counts[id] || 0) + 1));
+  const top = Object.entries(counts).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const usedCards = C.filter(c => counts[c.id]);
+  let month = '';
+  const list = shown.slice(0, jLimit).map(it => {
+    const m = it.at.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const head = m !== month ? `<h3 class="jmonth">${esc(m)}</h3>` : ''; month = m;
+    return head + (it.kind === 'day' ? dayEntry(it, fmt) : readingEntry(it, fmt));
+  }).join('');
+  view.innerHTML = `<div class="jpage">
+    <div class="pagehead"><h2>Journal</h2><p class="muted">Your daily cards, reflections and learnings, with the spreads you saved. ${user ? 'Kept in your account.' : AUTH_ON ? '<a href="#account">Sign in</a> to keep it in your account and on all your devices.' : 'Saved in this browser.'}</p></div>
+    <div class="statgrid jstats"><div><b>${dayList.length}</b><span>daily cards</span></div><div><b>${reads.length}</b><span>saved readings</span></div><div><b>${learned}</b><span>days with learnings</span></div><div><b>${streak(days)}</b><span>day streak</span></div></div>
+    ${top.length ? `<p class="muted">Cards that keep showing up: ${top.map(([id, n]) => `<button type="button" class="linkish" data-jc="${id}">${esc(byId[id].name)}</button> (${n}×)`).join(', ')}</p>` : ''}
+    <div class="jtools">
+      <label class="sr" for="j-q">Search your journal</label><input type="search" id="j-q" placeholder="Search notes, questions, cards…" value="${esc(jQuery)}">
+      <label class="sr" for="j-card">Card</label><select id="j-card"><option value="">All cards</option>${usedCards.map(c => `<option value="${c.id}" ${jCard === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+    </div>
+    ${chipRow('jf', [['all', 'Everything'], ['day', 'Daily cards'], ['reading', 'Spreads'], ['learn', 'Learnings']], jFilter)}
+    <div class="jlist" id="j-list">${items.length ? (list || '<p class="muted">Nothing matches.</p>') : `<div class="panel"><p>Your journal is empty for now.</p><div class="actions"><a class="btn primary" href="#today">Draw today’s card</a><a class="btn" href="#spreads">Deal a spread</a></div></div>`}</div>
+    ${shown.length > jLimit ? `<div class="actions"><button class="btn" id="j-more">Show older entries</button></div>` : ''}
+    <p class="muted savenote" aria-live="polite">${saveNote()}</p>
+  </div>`;
+  const rerender = () => { const y = window.scrollY; renderJournal(); window.scrollTo({ top: y }); };
+  const qi = document.getElementById('j-q');
+  qi.oninput = () => { jQuery = qi.value; const pos = qi.selectionStart; rerender(); const n = document.getElementById('j-q'); n.focus(); n.setSelectionRange(pos, pos); };
+  document.getElementById('j-card').onchange = e => { jCard = e.target.value; rerender(); };
+  view.querySelectorAll('[data-jc]').forEach(b => b.onclick = () => { jCard = b.dataset.jc; rerender(); });
+  view.querySelectorAll('[data-jf]').forEach(b => b.onclick = () => { jFilter = b.dataset.jf; jLimit = 40; rerender(); });
+  const more = document.getElementById('j-more'); if (more) more.onclick = () => { jLimit += 40; rerender(); };
+  view.querySelectorAll('[data-jedit]').forEach(b => b.onclick = () => { jEdit = b.dataset.jedit; rerender(); document.getElementById('je-am')?.focus(); });
+  view.querySelectorAll('[data-jcancel]').forEach(b => b.onclick = () => { jEdit = null; rerender(); });
+  view.querySelectorAll('[data-jsave]').forEach(b => b.onclick = () => {
+    const all = store.get(K.daily, {}), x = all[b.dataset.jsave]; if (!x) return;
+    x.am = document.getElementById('je-am').value; x.pm = document.getElementById('je-pm').value; x.learn = document.getElementById('je-learn').value;
+    store.set(K.daily, all); jEdit = null; rerender();
+  });
+  view.querySelectorAll('[data-jdel]').forEach(b => b.onclick = () => {
+    const box = b.closest('.jentry').querySelector('.jconfirm');
+    box.innerHTML = `<div class="feedback bad"><p>Delete this entry${user ? ' from this browser and your account' : ''}? This can’t be undone.</p><div class="actions"><button class="btn primary" data-yes>Delete</button><button class="btn" data-no>Cancel</button></div></div>`;
+    box.querySelector('[data-no]').onclick = () => { box.innerHTML = ''; };
+    box.querySelector('[data-yes]').onclick = () => {
+      const [kind, key] = b.dataset.jdel.split(':');
+      if (kind === 'day') { const all = store.get(K.daily, {}); delete all[key]; store.set(K.daily, all); }
+      else store.set(K.readings, store.get(K.readings, []).filter(r => String(r.t) !== key));
+      rerender();
+    };
+  });
+}
+function dayEntry(it, fmt) {
+  const x = it.x, c = byId[x.id], editing = jEdit === it.key;
+  const ta = (id, label, v, ph) => `<label for="${id}"><b>${label}</b></label><textarea id="${id}" rows="3" placeholder="${ph}">${esc(v || '')}</textarea>`;
+  return `<article class="panel jentry"><div class="jrow"><a class="mini" href="#card-${c.id}" aria-label="${esc(c.name)}">${cardSVG(c, x.o)}</a><div>
+    <div class="qhead"><span>${esc(fmt(it.at))} · Daily card</span>${it.key === dayKey() ? '<a href="#today">Today</a>' : ''}</div>
+    <h3>${esc(c.name)}, ${O(x.o).toLowerCase()}</h3>
+    ${editing ? `${ta('je-am', 'Morning', x.am, 'What might this card mean for the day?')}${ta('je-pm', 'Evening', x.pm, 'How did it show up?')}${ta('je-learn', 'What I learned', x.learn, 'A symbol, a meaning, a question…')}
+      <div class="actions"><button class="btn primary" data-jsave="${it.key}">Save</button><button class="btn" data-jcancel>Cancel</button></div>`
+    : `${x.am ? `<p><b>Morning:</b> ${esc(x.am)}</p>` : ''}${x.pm ? `<p><b>Evening:</b> ${esc(x.pm)}</p>` : ''}${x.learn ? `<p class="learned"><b>Learned:</b> ${esc(x.learn)}</p>` : ''}${!x.am && !x.pm && !x.learn ? '<p class="muted">No notes yet.</p>' : ''}
+      <p class="muted small">${esc(kw(c, x.o))}</p>
+      <div class="actions"><button class="btn small" data-jedit="${it.key}">Edit notes</button><button class="btn small" data-jdel="day:${it.key}">Delete</button></div>`}
+    <div class="jconfirm"></div></div></div></article>`;
+}
+function readingEntry(it, fmt) {
+  const r = it.x, S = PT.spreads.find(s => s.id === r.sp);
+  return `<article class="panel jentry"><div class="qhead"><span>${esc(fmt(it.at))} · ${esc(S.name)}</span></div>
+    ${r.q ? `<h3>${esc(r.q)}</h3>` : `<h3>${esc(S.name)}</h3>`}
+    ${miniSpread(r.cards.map(([id, o]) => [byId[id], o]))}
+    <ol class="poslist">${S.pos.map((P, i) => [P, i]).filter(([, i]) => r.cards[i]).sort((a, b) => a[0].n - b[0].n).map(([P, i]) => `<li><b>${esc(P.name)}:</b> <a href="#card-${r.cards[i][0]}">${esc(byId[r.cards[i][0]].name)}</a>${r.cards[i][1] === 'r' ? ', reversed' : ''}${r.notes && r.notes[i] ? ` — <em>${esc(r.notes[i])}</em>` : ''}</li>`).join('')}</ol>
+    ${r.story ? `<p><b>Story:</b> ${esc(r.story)}</p>` : ''}
+    <div class="actions"><button class="btn small" data-jdel="reading:${it.key}">Delete</button></div><div class="jconfirm"></div></article>`;
 }
 
 /* ---------- theme toggle ---------- */
@@ -1418,6 +1865,8 @@ function applyTheme() {
 }
 document.getElementById('theme-btn').onclick = () => { const i = THEMES.findIndex(x => x[0] === (prefs.theme || 'auto')); prefs.theme = THEMES[(i + 1) % 3][0]; savePrefs(); applyTheme(); };
 applyTheme();
+paintAcct();
+initAuth();
 window.__tarot = { makeQuestion, TYPES, C, buildExam, maskOwn, PAIRS, landscape, topicLines }; // handy for debugging in the console
 route();
 }

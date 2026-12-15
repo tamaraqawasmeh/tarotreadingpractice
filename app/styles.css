@@ -320,9 +320,9 @@ a.tile:hover,.tile.game:hover{transform:translateY(-2px);box-shadow:0 10px 24px 
 
 /* ---------- v8: UX round 2 ---------- */
 .top{position:relative}
-.themebtn{display:grid;place-items:center;position:absolute;top:14px;right:max(4vw,16px);width:44px;height:44px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer}
+.themebtn{display:grid;place-items:center;width:44px;height:44px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer}
 .themebtn:hover{background:rgb(255 255 255/.18)}
-.brand{padding-right:56px}
+.brand{padding-right:190px}
 /* right/wrong marks, not colour alone */
 .opt.right::after,.opt.wrong::after{margin-left:auto;padding-left:10px;font-weight:700;font-size:18px;line-height:1.3}
 .opt.right::after{content:"✓";color:var(--ok)}
@@ -351,6 +351,44 @@ details.more[open] summary{margin-bottom:6px}
   .lib.searching > #lib-detail{order:1}
   .detail .art{grid-template-columns:1fr 1fr;max-width:240px;margin:0 auto}
   .foot{font-size:13px}
-  .themebtn{top:10px;width:40px;height:40px;font-size:18px}
+  .themebtn{width:40px;height:40px;font-size:18px}
   .brand h1{font-size:clamp(20px,6vw,26px);white-space:nowrap}
 }
+
+/* v9: account, sync, journal */
+.top{position:relative}
+.hdr-actions{position:absolute;top:14px;right:max(4vw,16px);display:flex;gap:8px;align-items:center}
+.acctbtn{position:relative;display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 14px;border-radius:999px;border:2px solid currentColor;color:inherit;text-decoration:none;font-weight:600}
+.acctbtn:hover{background:rgb(255 255 255/.18)}
+.acctbtn .dot{position:absolute;top:-2px;right:-2px;width:12px;height:12px;border-radius:50%;border:2px solid var(--sky)}
+.acctbtn .dot.ok{background:var(--ok)}.acctbtn .dot.wait{background:#d9a21b}.acctbtn .dot.err{background:var(--bad)}
+.account{display:grid;gap:20px;max-width:720px}
+.account .narrow{max-width:520px}
+.account form label{display:block;font-weight:600;margin:14px 0 4px}
+.account input[type=email],.account input[type=password]{width:100%;min-height:44px;font-size:16px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink)}
+.account .chips{margin:10px 0 4px}
+.btn.link{border-color:transparent;background:transparent;text-decoration:underline;padding-inline:8px}
+.small{font-size:14px}
+.btn.small{min-height:36px;padding:6px 12px;font-size:14px}
+label.btn{cursor:pointer}
+.jhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.jhead h3{margin:0}
+.jpage{display:grid;gap:16px}
+.jpage .pagehead p{margin:4px 0 0}
+.jstats{max-width:720px}
+.jtools{display:flex;gap:10px;flex-wrap:wrap}
+.jtools input[type=search]{flex:1 1 260px;min-width:0}
+.jtools select{flex:0 1 240px;min-width:0}
+.jlist{display:grid;gap:14px}
+.jmonth{margin:14px 0 0;font-family:Cinzel,serif;font-size:16px;letter-spacing:.04em;color:var(--muted)}
+.jentry h3{margin:2px 0 8px;font-size:19px}
+.jentry p{margin:6px 0}
+.jentry .actions{margin-top:10px}
+.jentry textarea{display:block;width:100%;margin:4px 0 12px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;resize:vertical}
+.jentry .jrow{margin-top:0}
+.jentry .mini{display:block}
+.jentry .minispread{margin:8px 0}
+.learned{border-left:3px solid var(--gold,#c9a227);padding-left:10px}
+.linkish{border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+@media (max-width:760px){.jentry .jrow{grid-template-columns:64px minmax(0,1fr)}}
+@media (max-width:760px){.hdr-actions{top:10px;gap:6px}.brand{padding-right:96px}.acctbtn{height:40px;min-width:40px;padding:0 9px;justify-content:center}.acct-label{display:none}}

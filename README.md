@@ -12,11 +12,13 @@ Two other public-domain books were checked and left out. L. W. de Laurence's *Il
 
 ## What's inside
 
-The app opens on a **Home** page with your stats, today's card, suggested next steps and a tile for every mode. Navigation: Home · Today · Learn (Library, Patterns) · Practice (Quiz, Exam, Flashcards) · Games · Spreads · Progress.
+The app opens on a **Home** page with your stats, today's card, suggested next steps and a tile for every mode. Navigation: Home · Today (Today's card, Journal) · Learn (Library, Patterns) · Practice (Quiz, Exam, Flashcards) · Games · Spreads · Progress.
 
 | Mode | What it does |
 |---|---|
-| **Today** | Daily pull: draw one card a day, write your own reading before you see the book's meaning, and reflect in the evening. Keeps a streak and a journal of past pulls, and notes cards that keep coming back. |
+| **Today** | Daily pull: draw one card a day, write your own reading before you see the book's meaning, reflect in the evening, and note what you learned. Keeps a streak. |
+| **Journal** | One timeline of your daily cards, reflections, learnings and saved spread readings, grouped by month. Search, filter by type or by card, edit past notes, delete entries. Shows the cards that keep coming back. |
+| **Account** | Optional sign-in with Supabase (see below): your journal and progress sync to your own account and across devices. Also a backup download/upload that works with or without an account. |
 | **Practice** | Untimed quizzes with feedback after every answer. Filter by Major/Minor, by suit, pips or court cards, and by upright/reversed. Adaptive mode gives you more of the cards you miss. Keyboard: A–D to answer, Enter for the next question. |
 | **Exam** | 60 questions in 75 minutes: 12 Major, 11 from each suit, and 4 on suit correspondences. Includes a navigator, flags, and autosave, plus a score report by area, orientation and question type, with a full review. |
 | **Flashcards** | Leitner spaced repetition (5 boxes: 0/1/3/7/16 days) for every card in each orientation. Space to flip, 1 = missed, 2 = knew it. |
@@ -105,6 +107,26 @@ Replace `OWNER/REPO` with your repository. Run `docker login ghcr.io` first, usi
 ```bash
 python3 -m http.server -d app 8080
 ```
+
+## Sign-in and sync (optional, Supabase)
+
+Without any setup, everything is saved in the browser (localStorage), as before. To keep your journal and progress in an account and use it on several devices, connect a Supabase project.
+
+1. In the Supabase dashboard, open **SQL Editor**, paste the contents of `supabase/schema.sql` and run it. This creates three tables (`user_state`, `journal_entries`, `readings`) with row-level security, so each account can only read and write its own rows.
+2. Go to **Authentication → URL Configuration**. Set **Site URL** to the address you open the app at, for example `http://localhost:8080`, and add it under **Redirect URLs** too. Confirmation and password-reset emails link back there.
+3. Optional, for personal use: under **Authentication → Sign In / Providers → Email**, turn off **Confirm email** so new accounts can sign in straight away. The built-in email service on the free plan only sends a few emails per hour.
+4. Go to **Project Settings → API** (or **API Keys**). Copy `.env.example` to `.env` next to `docker-compose.yml` and fill in:
+   - `SUPABASE_URL`: the Project URL
+   - `SUPABASE_ANON_KEY`: the **anon / publishable** key
+
+   Never use the `service_role` / secret key: the anon key is meant to be public in a web page, and row-level security protects the data. `.env` is ignored by git.
+5. Rebuild: `docker compose up -d --build`. The container log says `tarot: sign-in enabled for …`. A **Sign in** button now appears in the header.
+
+When you sign in, anything already saved in that browser is added to your account. After that, every change syncs within a couple of seconds, and the app keeps working offline and catches up when you're back online. Signing out removes the data from that browser; it stays in your account.
+
+Without Docker, put the same two values into `app/config.js` instead.
+
+The Supabase JavaScript client is bundled in `app/vendor/supabase.js` (supabase-js 2.120.1, MIT licence, © Supabase) and is only loaded when sign-in is configured.
 
 ## Rebuilding the data from the book
 
