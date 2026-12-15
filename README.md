@@ -12,18 +12,21 @@ Two other public-domain books were checked and left out. L. W. de Laurence's *Il
 
 ## What's inside
 
+The app opens on a **Home** page with your stats, today's card, suggested next steps and a tile for every mode. Navigation: Home · Today · Learn (Library, Patterns) · Practice (Quiz, Exam, Flashcards) · Games · Spreads · Progress.
+
 | Mode | What it does |
 |---|---|
 | **Today** | Daily pull: draw one card a day, write your own reading before you see the book's meaning, and reflect in the evening. Keeps a streak and a journal of past pulls, and notes cards that keep coming back. |
 | **Practice** | Untimed quizzes with feedback after every answer. Filter by Major/Minor, by suit, pips or court cards, and by upright/reversed. Adaptive mode gives you more of the cards you miss. Keyboard: A–D to answer, Enter for the next question. |
 | **Exam** | 60 questions in 75 minutes: 12 Major, 11 from each suit, and 4 on suit correspondences. Includes a navigator, flags, and autosave, plus a score report by area, orientation and question type, with a full review. |
 | **Flashcards** | Leitner spaced repetition (5 boxes: 0/1/3/7/16 days) for every card in each orientation. Space to flip, 1 = missed, 2 = knew it. |
+| **Games** | Ten-round games with best scores: Story mode (write a story for three cards, then pick the telling that matches), Odd one out (four pictures; three share a suit, number, element or polarity), Look-alikes, Seeker scenarios, Read the spread, Name that picture, Number patterns. |
 | **Spreads** | Spread practice with Wen's spreads from chapter 14: one card, three cards (past/present/future or mind/body/spirit), four cards, Simple Cross and Celtic Cross. Deal, turn cards over, write your reading for each position, then reveal the book (with love/career/money/health lines if you set a topic). Write the whole story, then see the spread landscape (suit majority, Major Arcana, repeated numbers, court cards; chapter 15). Readings can be saved. |
 | **Patterns** | Wen's number meanings (Aces to Tens), court ranks with their Golden Dawn elements, what three or four of a kind in a spread signals, and all 69 of her compare & contrast notes, each with a "quiz me" button. |
 | **Library** | Wen's text for every card (imagery, upright and reversed meanings, keywords) plus collapsible Waite, Mathers and Ouspensky sections, all searchable. Also the full correspondence table for each suit. |
 | **Progress** | Mastery grid of all 156 card + orientation pairs, accuracy by area, and upright vs reversed accuracy. |
 
-### Question types (26)
+### Question types (28)
 
 From *Holistic Tarot*:
 
@@ -59,6 +62,8 @@ Scenarios & spreads (Wen, chapters 14 and 15):
 24. Seeker scenarios (someone asks about love, career, money or health; pick Wen's reading for the card drawn)
 25. Read the spread landscape (a dealt spread with a pattern; what does it suggest?)
 26. Spread positions (Four-card, Simple Cross, Celtic Cross)
+27. Story mode (write your own story for three cards first, then pick the matching telling)
+28. Odd one out (pictures)
 
 From the classic texts:
 

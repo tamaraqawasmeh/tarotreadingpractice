@@ -335,7 +335,7 @@ const TYPES = {
     }
   },
   oddOne: {
-    label: 'Odd one out', desc: 'Three keyword sets share a number, one doesn’t: spot the odd one', group: 'patterns',
+    label: 'Odd one out (keywords)', desc: 'Three keyword sets share a number, one doesn’t: spot the odd one', group: 'patterns',
     ok: isPip,
     make(c, o) {
       const ranks = RANKS.slice(0, 10).filter(r => r !== c.rank);
@@ -468,6 +468,64 @@ const TYPES = {
       return { stem: `In Wen’s ${sp.name} spread, what does Card ${P.n} (${P.name}) represent?`, options, answer, art: 'layout', sp: sp.id, hi: P.n, area: 'Spreads & scenarios', key: 'scenario|' + sp.id, fixed: false };
     }
   },
+  /* ---- games ---- */
+  storyQ: {
+    label: 'Story mode', desc: 'Three cards as past, present and future: write the story, then pick the one that matches', group: 'scenario',
+    free: true,
+    make() {
+      const cards = shuffle(C).slice(0, 3).map(c => [c, Math.random() < .35 ? 'r' : 'u']);
+      const ph = (c, o) => (o === 'u' ? c.keywords_upright : c.keywords_reversed).slice(0, 2).map(x => x.toLowerCase()).join(' and ');
+      const tell = parts => `It began with ${parts[0][0]} (${parts[0][1]}). Now it turns to ${parts[1][0]} (${parts[1][1]}). It is heading toward ${parts[2][0]} (${parts[2][1]}).`;
+      const nm = ([c, o]) => c.name + (o === 'r' ? ', reversed' : '');
+      const real = cards.map(x => [ph(...x), nm(x)]);
+      if (new Set(cards.flatMap(([c]) => [ph(c, 'u'), ph(c, 'r')])).size < 6) return null;
+      const flipAt = i => real.map((x, j) => j === i ? [ph(cards[i][0], flip(cards[i][1])), x[1]] : x);
+      const [i1, i2] = shuffle([0, 1, 2]);
+      const shifted = real.map((x, j) => [real[(j + 1) % 3][0], x[1]]);
+      const { options, answer } = mkOpts(tell(real), [tell(flipAt(i1)), tell(flipAt(i2)), tell(shifted)]);
+      return { stem: 'Read these three cards as the past, present and future of one story. Which telling matches the cards?', options, answer, art: 'story', spread: cards.map(([c, o]) => [c.id, o]), write: true, area: 'Spreads & scenarios', key: 'game|story' };
+    }
+  },
+  oddCard: {
+    label: 'Odd one out (pictures)', desc: 'Four cards: three share a suit, number, element or polarity. Which one doesn’t belong?', group: 'patterns',
+    free: true,
+    make() {
+      const kind = pick(['suit', 'suit', 'number', 'number', 'element', 'element', 'polarity', 'arcana']);
+      const minors = C.filter(c => c.arcana === 'Minor'), majors = C.filter(c => c.arcana === 'Major');
+      const EL = { Fire: 'Wands', Water: 'Cups', Air: 'Swords', Earth: 'Pentacles' };
+      let three, odd, why, names = false;
+      if (kind === 'suit') {
+        const su = pick(SUITS); three = shuffle(minors.filter(c => c.suit === su)).slice(0, 3);
+        odd = pick(minors.filter(c => c.suit !== su && !three.some(t => t.rank === c.rank)));
+        why = `The other three are all ${su}. The odd one is ${odd.suit}.`;
+      } else if (kind === 'number') {
+        const r = pick(RANKS), sus = shuffle(SUITS); three = sus.slice(0, 3).map(su => C.find(c => c.suit === su && c.rank === r));
+        odd = pick(minors.filter(c => c.suit === sus[3] && c.rank !== r && c.court === three[0].court));
+        why = `The other three are all ${plural(r)}${PT.numbers[r] ? ` (${PT.numbers[r].label})` : ''}. The odd one is a ${odd.rank}.`;
+      } else if (kind === 'element') {
+        names = true;
+        const els = shuffle(Object.keys(EL)), e = els[0];
+        const group = C.filter(c => c.element === e), other = C.filter(c => ['Fire', 'Water', 'Air', 'Earth'].includes(c.element) && c.element !== e);
+        three = [pick(group.filter(c => c.arcana === 'Major')), ...shuffle(group.filter(c => c.arcana === 'Minor')).slice(0, 2)];
+        if (Math.random() < .5) three = shuffle([...three.slice(0, 1), ...shuffle(group.filter(c => c.arcana === 'Major' && c !== three[0])).slice(0, 1), three[1]]);
+        odd = pick(other.filter(c => c.arcana === 'Major' || Math.random() < .3));
+        why = `The other three all belong to ${e} (the Majors by Wen’s chapter 5 attribution, the Minors by their suit, ${EL[e]}). The odd one is ${odd.element}.`;
+      } else if (kind === 'polarity') {
+        names = true;
+        const pol = pick(['Yin', 'Yang']), yes = majors.filter(c => c.polarity === pol), no = majors.filter(c => c.polarity === (pol === 'Yin' ? 'Yang' : 'Yin'));
+        three = shuffle(yes).slice(0, 3); odd = pick(no);
+        why = `The other three are ${pol} cards. The odd one is ${odd.polarity}.`;
+      } else {
+        three = shuffle(majors).slice(0, 3); odd = pick(minors);
+        why = 'The other three are Major Arcana. The odd one is a Minor Arcana card.';
+      }
+      if (!odd || three.some(x => !x) || new Set([...three, odd]).size < 4) return null;
+      const four = shuffle([...three, odd]);
+      const opts = four.map((c, i) => names ? c.name : `Card ${'ABCD'[i]}`);
+      return { stem: names ? 'Three of these cards share an element or polarity. Which one doesn’t belong?' : 'Three of these pictures share a suit, a number, or the Major Arcana. Which one doesn’t belong?',
+        options: opts, answer: four.indexOf(odd), art: 'four', four: four.map(c => c.id), names, why, kind, fixed: true, area: 'Patterns', key: 'game|odd' };
+    }
+  },
 };
 const SUIT_FIELDS = ['Classical Element','Fundamental Energy','Astrological Signs','Animal Symbolism','Success Factor','Prevailing Character Traits','Personal Issue Attribution','Quality','Season','Cardinal Direction','Moon Phase','Social Hierarchy','Armament','Angel Representative','Gospel','Activating Colors','Activating Minerals'];
 TYPES.suit = {
@@ -487,6 +545,7 @@ TYPES.suit = {
 };
 const TYPE_IDS = Object.keys(TYPES);
 if (prefs.types && !prefs.patternsAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => ['patterns', 'compare'].includes(TYPES[id].group))])]; prefs.patternsAdded = true; store.set(K.prefs, prefs); }
+if (prefs.types && !prefs.gamesAdded) { prefs.types = [...new Set([...prefs.types, 'storyQ', 'oddCard'])]; prefs.gamesAdded = true; store.set(K.prefs, prefs); }
 if (prefs.types && !prefs.scenarioAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => TYPES[id].group === 'scenario')])]; prefs.scenarioAdded = true; store.set(K.prefs, prefs); }
 if (prefs.types && !prefs.classicAdded) { prefs.types = [...new Set([...prefs.types, ...TYPE_IDS.filter(id => TYPES[id].group === 'classic')])]; prefs.classicAdded = true; store.set(K.prefs, prefs); }
 
@@ -559,6 +618,8 @@ function artFor(q) {
   if (q.art === 'back') return backSVG(q.artO);
   if (q.art === 'crop') return `<div class="crop${q.artO === 'r' ? ' rev' : ''}"><img src="cards/${byId[q.card].id}.jpg" alt="Card with its name hidden${q.artO === 'r' ? ', reversed' : ''}" width="350" height="600"></div>`;
   if (q.art === 'suit') return suitSVG(q.suit);
+  if (q.art === 'story') return `<div class="storyart">${q.spread.map(([id, o], i) => `<figure>${cardSVG(byId[id], o)}<figcaption>${['Past', 'Present', 'Future'][i]}</figcaption></figure>`).join('')}</div>`;
+  if (q.art === 'four') return `<div class="fourart">${q.four.map((id, i) => `<figure>${q.names ? cardSVG(byId[id], 'u') : `<div class="crop"><img src="cards/${id}.jpg" alt="Card ${'ABCD'[i]}" width="350" height="600"></div>`}<figcaption>${q.names ? esc(byId[id].name) : 'Card ' + 'ABCD'[i]}</figcaption></figure>`).join('')}</div>`;
   if (q.art === 'spread') return miniSpread(q.spread.map(([id, o]) => [byId[id], o]));
   if (q.art === 'layout') return layoutHTML(PT.spreads.find(x => x.id === q.sp), null, q.hi, true);
   if (q.art === 'pair') { const a = byId[q.card], b = byId[q.other]; return `<div class="pairart">${[a, b].sort((x, y) => q.options.indexOf(x.name) - q.options.indexOf(y.name)).map(x => `<figure>${cardSVG(x, q.artO)}<figcaption>${esc(x.name)}</figcaption></figure>`).join('')}</div>`; }
@@ -568,6 +629,12 @@ function artFor(q) {
 
 /* ---------- explanations ---------- */
 function explain(q) {
+  if (q.type === 'storyQ') {
+    return `${q.wrote ? `<p><b>Your story:</b> <em>${esc(q.wrote)}</em></p>` : ''}${q.spread.map(([id, o], i) => { const c = byId[id]; return `<p><b>${['Past', 'Present', 'Future'][i]}: ${esc(c.name)}, ${O(o).toLowerCase()}</b> — ${esc(kw(c, o))}. ${esc(o === 'u' ? c.summary_upright : c.summary_reversed)}</p>`; }).join('')}<p class="muted">Wen reads a three-card spread like the acts of a play. The wrong tellings flip a card’s orientation or attach keywords to the wrong card.</p>`;
+  }
+  if (q.type === 'oddCard') {
+    return `<p>${esc(q.why)}</p><ul class="poslist">${q.four.map((id, i) => { const c = byId[id]; return `<li${i === q.answer ? ' class="hi"' : ''}>${q.names ? '' : `Card ${'ABCD'[i]}: `}<a href="#card-${id}">${esc(c.name)}</a> — ${c.arcana === 'Major' ? `Major, ${esc(c.element)}, ${esc(c.polarity)}` : `${esc(c.suit)} (${esc(c.element)}), ${esc(c.rank)}`}</li>`; }).join('')}</ul>`;
+  }
   if (q.type === 'landscapeQ') {
     const L = landscape(q.spread.map(([id, o]) => [byId[id], o])).filter(x => x.k !== 'info');
     return L.map(x => `<p><b>${esc(x.title)}:</b> ${esc(x.text)}</p>`).join('') + `<p class="muted">From Wen’s chapter 15, “Consideration of the Spread Landscape.” Cards: ${q.spread.map(([id, o]) => esc(byId[id].name) + (o === 'r' ? ' (r)' : '')).join(', ')}.</p><p><a href="#spreads">Practice a spread</a></p>`;
@@ -604,15 +671,21 @@ function answerLabel(q) {
 }
 
 /* ---------- router ---------- */
-const routes = { today: renderToday, spreads: renderSpreads, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress };
+const NAV_GROUP = { library: 'learn', patterns: 'learn', practice: 'practice', exam: 'practice', flashcards: 'practice', play: 'games' };
+const SUBNAV = { learn: [['library', 'Card library'], ['patterns', 'Patterns']], practice: [['practice', 'Quiz'], ['exam', 'Exam'], ['flashcards', 'Flashcards']] };
+const routes = { home: renderHome, games: renderGames, play: () => practice && practice.active && practice.game ? drawPracticeQ() : renderGames(), today: renderToday, spreads: renderSpreads, patterns: renderPatterns, practice: renderPractice, exam: renderExam, flashcards: renderFlash, library: renderLibrary, progress: renderProgress };
 let cleanup = null;
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
-  const h = (location.hash || '#practice').slice(1);
+  const h = (location.hash || '#home').slice(1);
   let tab = h;
   if (h.startsWith('card-') || h.startsWith('suit-')) tab = 'library';
-  if (!routes[tab]) tab = 'practice';
-  document.querySelectorAll('#tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
+  if (!routes[tab]) tab = 'home';
+  const grp = NAV_GROUP[tab] || tab;
+  document.querySelectorAll('#tabs a').forEach(a => a.setAttribute('aria-current', a.dataset.group === grp ? 'page' : 'false'));
+  const sub = document.getElementById('subnav'), items = SUBNAV[grp];
+  sub.hidden = !items;
+  sub.innerHTML = items ? `<div class="subnav-in">${items.map(([id, label]) => `<a href="#${id}" aria-current="${id === tab ? 'page' : 'false'}">${label}</a>`).join('')}</div>` : '';
   const cur = document.querySelector(`#tabs a[href="#${tab}"]`); if (cur) { const n = cur.parentElement; n.scrollLeft = Math.max(0, cur.offsetLeft - (n.clientWidth - cur.offsetWidth) / 2); }
   routes[tab](h);
   window.scrollTo({ top: 0 });
@@ -626,11 +699,13 @@ function chipRow(name, items, cur) {
 }
 function overall() {
   let n = 0, c = 0, ur = { u: [0, 0], r: [0, 0] };
-  for (const [k, s] of Object.entries(stats)) { if (k.startsWith('suit|')) continue; n += s.n; c += s.c; const o = k.split('|')[1]; ur[o][0] += s.c; ur[o][1] += s.n; }
+  for (const [k, s] of Object.entries(stats)) { n += s.n; c += s.c; const o = k.split('|')[1]; if (!ur[o]) continue; ur[o][0] += s.c; ur[o][1] += s.n; }
   return { n, c, ur };
 }
+const TYPE_GROUPS = [['wen', 'From Holistic Tarot (Wen)'], ['patterns', 'Number patterns (Wen)'], ['compare', 'Compare & contrast (Wen)'], ['scenario', 'Scenarios, stories & spreads (Wen)'], ['classic', 'From the classic texts (Waite, Mathers, Ouspensky)']];
 function renderPractice() {
-  if (practice && practice.active) return drawPracticeQ();
+  if (practice && practice.active && !practice.game) return drawPracticeQ();
+  if (practice && practice.game) practice = null;
   const ov = overall();
   const types = prefs.types || TYPE_IDS;
   const sample = [byId['cups-seven'], byId['major-17'], byId['swords-two']];
@@ -642,7 +717,10 @@ function renderPractice() {
       <fieldset><legend>Cards</legend>${chipRow('scope', SCOPES.map(s => [s[0], s[1]]), prefs.scope)}</fieldset>
       <fieldset><legend>Orientation</legend>${chipRow('orient', ORIENTS, prefs.orient)}</fieldset>
       <fieldset><legend>Question types</legend>
-        ${[['wen', 'From Holistic Tarot (Wen)'], ['patterns', 'Number patterns (Wen)'], ['compare', 'Compare & contrast (Wen)'], ['scenario', 'Scenarios & spreads (Wen)'], ['classic', 'From the classic texts (Waite, Mathers, Ouspensky)']].map(([g, title]) => `<p class="tgroup">${title}</p>` + TYPE_IDS.filter(id => (TYPES[id].group || 'wen') === g).map(id => `<label class="check"><input type="checkbox" id="t-${id}" data-type="${id}" ${types.includes(id) ? 'checked' : ''}><span><b>${esc(TYPES[id].label)}</b><br><span class="muted">${esc(TYPES[id].desc)}</span></span></label>`).join('')).join('')}
+        ${TYPE_GROUPS.map(([g, title]) => { const ids = TYPE_IDS.filter(id => (TYPES[id].group || 'wen') === g), on = ids.filter(id => types.includes(id)).length;
+          return `<details class="tgroup-box" data-g="${g}"><summary><span class="tgroup">${title}</span><span class="count" data-count="${g}">${on} of ${ids.length} on</span></summary>
+          <div class="row tg-actions"><button type="button" class="btn small" data-all="${g}">All</button><button type="button" class="btn small" data-none="${g}">None</button></div>
+          ${ids.map(id => `<label class="check"><input type="checkbox" id="t-${id}" data-type="${id}" data-group="${g}" ${types.includes(id) ? 'checked' : ''}><span><b>${esc(TYPES[id].label)}</b><br><span class="muted">${esc(TYPES[id].desc)}</span></span></label>`).join('')}</details>`; }).join('')}
       </fieldset>
       <fieldset><legend>Session</legend>
         <div class="row">
@@ -659,15 +737,19 @@ function renderPractice() {
       <div class="stats-line">
         <div><b>${ov.n}</b><span class="muted">answered</span></div>
         <div><b>${pct(ov.c, ov.n)}%</b><span class="muted">correct</span></div>
-        <div><b>${pct(ov.ur.u[0], ov.ur.u[1])}%</b><span class="muted">upright</span></div>
-        <div><b>${pct(ov.ur.r[0], ov.ur.r[1])}%</b><span class="muted">reversed</span></div>
+        <div><b>${ov.ur.u[1] ? pct(ov.ur.u[0], ov.ur.u[1]) + '%' : '—'}</b><span class="muted">upright</span></div>
+        <div><b>${ov.ur.r[1] ? pct(ov.ur.r[0], ov.ur.r[1]) + '%' : '—'}</b><span class="muted">reversed</span></div>
       </div>
       <p class="muted">The deck holds ${C.length} cards and ${C.reduce((a, c) => a + c.bank_upright.length + c.bank_reversed.length, 0).toLocaleString()} quotable lines from the book, so questions keep changing.</p>
     </div>
   </div>`;
   view.querySelectorAll('[data-scope]').forEach(b => b.onclick = () => { prefs.scope = b.dataset.scope; savePrefs(); renderPractice(); });
   view.querySelectorAll('[data-orient]').forEach(b => b.onclick = () => { prefs.orient = b.dataset.orient; savePrefs(); renderPractice(); });
-  view.querySelectorAll('[data-type]').forEach(b => b.onchange = () => { prefs.types = [...view.querySelectorAll('[data-type]:checked')].map(x => x.dataset.type); savePrefs(); });
+  const syncTypes = () => { prefs.types = [...view.querySelectorAll('[data-type]:checked')].map(x => x.dataset.type); savePrefs();
+    view.querySelectorAll('[data-count]').forEach(el => { const g = el.dataset.count, all = view.querySelectorAll(`[data-group="${g}"]`); el.textContent = `${[...all].filter(x => x.checked).length} of ${all.length} on`; });
+    document.getElementById('p-start').disabled = !prefs.types.length; };
+  view.querySelectorAll('[data-type]').forEach(b => b.onchange = syncTypes);
+  view.querySelectorAll('[data-all],[data-none]').forEach(b => b.onclick = () => { const g = b.dataset.all || b.dataset.none; view.querySelectorAll(`[data-group="${g}"]`).forEach(x => x.checked = !!b.dataset.all); syncTypes(); });
   document.getElementById('p-count').onchange = e => { prefs.count = +e.target.value; savePrefs(); };
   document.getElementById('p-adapt').onchange = e => { prefs.adaptive = e.target.checked; savePrefs(); };
   document.getElementById('p-start').onclick = () => startPractice();
@@ -679,9 +761,10 @@ function weakest(n) {
   pairs.sort((a, b) => acc(`${a[0].id}|${a[1]}`) - acc(`${b[0].id}|${b[1]}`));
   return pairs.slice(0, n).map(p => [p[0], p[1]]);
 }
-function startPractice(fixedPairs, onlyTypes) {
+function startPractice(fixedPairs, onlyTypes, opts = {}) {
   if (fixedPairs && !fixedPairs.length) { fixedPairs = null; }
-  practice = { active: true, i: 0, right: 0, total: fixedPairs ? fixedPairs.length : +prefs.count, pairs: fixedPairs || pairPool(prefs.scope, prefs.orient), fixed: !!fixedPairs, types: enabledTypes(fixedPairs ? 'all' : prefs.scope, onlyTypes || prefs.types), recent: new Set(), q: null, answered: false };
+  const scope = opts.scope || (fixedPairs ? 'all' : prefs.scope);
+  practice = { active: true, i: 0, right: 0, game: opts.game || null, total: opts.total || (fixedPairs ? fixedPairs.length : +prefs.count), pairs: fixedPairs || pairPool(scope, opts.orient || prefs.orient), fixed: !!fixedPairs, types: enabledTypes(scope, onlyTypes || prefs.types), recent: new Set(), q: null, answered: false };
   nextPractice();
 }
 function nextPractice() {
@@ -698,19 +781,23 @@ function qBody(q, n, total, extraHead = '') {
     ${total ? `<div class="progressbar"><i style="width:${pct(n - 1, total)}%"></i></div>` : ''}
     <p class="stem">${esc(q.stem)}</p>
     ${q.quote ? `<blockquote>${show(q.quote)}</blockquote>` : ''}
-    <ul class="opts">${q.options.map((t, i) => `<li><button class="opt" data-i="${i}"><span class="k">${'ABCD'[i]}</span><span>${show(t)}</span></button></li>`).join('')}</ul>`;
+    ${q.write && !q.shownOpts ? `<label for="q-write" class="writelabel"><b>Your story first.</b> What happened, what is happening, where is it going? (Optional; it isn’t graded.)</label><textarea id="q-write" rows="3" placeholder="It began with…">${esc(q.wrote || '')}</textarea><div class="actions"><button class="btn primary" id="q-showopts">Show the choices</button></div>` : ''}
+    <ul class="opts"${q.write && !q.shownOpts ? ' hidden' : ''}>${q.options.map((t, i) => `<li><button class="opt" data-i="${i}"><span class="k">${'ABCD'[i]}</span><span>${show(t)}</span></button></li>`).join('')}</ul>`;
 }
 function drawPracticeQ() {
+  if (cleanup) { cleanup(); cleanup = null; }
   const p = practice, q = p.q;
   view.innerHTML = `<div class="quiz">${qBody(q, p.i + 1, p.total, `<span id="p-right">${p.right} correct</span>`)}<div id="fb"></div>
     <div class="actions"><button class="btn primary" id="p-next" ${p.answered ? '' : 'hidden'}>Next question</button><button class="btn" id="p-end">End session</button></div></div></div>`;
   view.querySelectorAll('.opt').forEach(b => b.onclick = () => answerPractice(+b.dataset.i));
+  const qw = document.getElementById('q-write'); if (qw) { qw.oninput = () => { q.wrote = qw.value; }; document.getElementById('q-showopts').onclick = () => { q.shownOpts = true; drawPracticeQ(); }; }
   document.getElementById('p-next').onclick = () => { p.i++; nextPractice(); };
   document.getElementById('p-end').onclick = finishPractice;
   if (p.answered) paintAnswer();
   const keyh = e => {
     if (e.target.closest('input,select,textarea')) return;
     const k = e.key.toUpperCase();
+    if (!p.answered && q.write && !q.shownOpts) return;
     if (!p.answered && 'ABCD1234'.includes(k) && k) { const i = 'ABCD'.includes(k) ? 'ABCD'.indexOf(k) : +k - 1; if (i < q.options.length) answerPractice(i); }
     else if (p.answered && (e.key === 'Enter' || e.key === 'ArrowRight')) { p.i++; nextPractice(); }
   };
@@ -731,6 +818,7 @@ function answerPractice(i) {
 function paintAnswer() {
   const p = practice, q = p.q, ok = p.choice === q.answer;
   view.querySelectorAll('.opt').forEach(b => { const i = +b.dataset.i; b.disabled = true; if (i === q.answer) b.classList.add('right'); else if (i === p.choice) b.classList.add('wrong'); });
+  if (q.art === 'four' && !q.names) view.querySelectorAll('.fourart figcaption').forEach((f, i) => f.textContent = byId[q.four[i]].name);
   if (q.art === 'back' || q.art === 'crop' || q.artO === 'hide') view.querySelector('.art').innerHTML = q.card ? cardSVG(byId[q.card], q.o) : suitSVG(q.suit || q.suitAns);
   document.getElementById('fb').innerHTML = `<div class="feedback ${ok ? 'good' : 'bad'}"><h3>${ok ? 'Correct' : 'Not quite'}${answerLabel(q) ? ' — ' + esc(answerLabel(q)) : ''}</h3>${explain(q)}</div>`;
 }
@@ -738,6 +826,14 @@ function finishPractice() {
   const p = practice; practice = null;
   if (cleanup) { cleanup(); cleanup = null; }
   const done = p.i + (p.answered ? 1 : 0);
+  if (p.game) {
+    const best = store.get(K.games, {}), sc = pct(p.right, done), prev = best[p.game];
+    if (done && (prev === undefined || sc > prev)) { best[p.game] = sc; store.set(K.games, best); }
+    const G = GAMES.find(g => g.id === p.game);
+    view.innerHTML = `<div class="panel endcard"><p class="muted">${esc(G.title)}</p><h2>${p.right} of ${done}</h2><p class="big ${sc >= 80 ? 'pass' : 'fail'}">${sc}%</p><p>${prev === undefined ? 'First score saved.' : sc > prev ? `New best! (was ${prev}%)` : `Best so far: ${prev}%`}</p><div class="actions"><button class="btn primary" id="again">Play again</button><a class="btn" href="#games">All games</a></div></div>`;
+    document.getElementById('again').onclick = () => playGame(G.id);
+    return;
+  }
   view.innerHTML = `<div class="panel"><h2>Session complete</h2><p class="big ${pct(p.right, done) >= 80 ? 'pass' : 'fail'}">${pct(p.right, done)}%</p><p>${p.right} of ${done} correct.</p><div class="actions"><button class="btn primary" id="again">New session</button><a class="btn" href="#progress">See progress</a></div></div>`;
   document.getElementById('again').onclick = () => renderPractice();
 }
@@ -1043,6 +1139,75 @@ function renderProgress() {
   };
 }
 
+/* ---------- games hub ---------- */
+K.games = 'ht.games.v1';
+const GAMES = [
+  { id: 'story', title: 'Story mode', card: 'major-0', types: ['storyQ'], desc: 'Three cards as past, present and future. Write your own story, then pick the telling that matches the cards.' },
+  { id: 'odd', title: 'Odd one out', card: 'cups-seven', types: ['oddCard'], desc: 'Four cards. Three share a suit, a number, an element or a polarity. Spot the one that doesn’t belong.' },
+  { id: 'lookalikes', title: 'Look-alikes', card: 'swords-two', types: ['lookalike', 'compareNote'], desc: 'Tell similar cards apart, with Wen’s compare and contrast notes.' },
+  { id: 'seekers', title: 'Seeker scenarios', card: 'major-2', types: ['scenarioTopic'], desc: 'Someone asks about love, career, money or health. Which reading fits the card?' },
+  { id: 'landscape', title: 'Read the spread', card: 'major-10', types: ['landscapeQ', 'spreadPos'], desc: 'Spot the pattern in a dealt spread, and know what each position means.' },
+  { id: 'pictures', title: 'Name that picture', card: 'major-17', types: ['picture2card', 'picture2kw'], desc: 'The card’s name is cropped off. Recognize it from the art alone.' },
+  { id: 'numbers', title: 'Number patterns', card: 'wands-five', types: ['numTheme', 'numWhich', 'numSpread', 'oddOne', 'courtElement'], desc: 'What Fives, Nines and Knights have in common across the suits.' },
+];
+function playGame(id) {
+  const G = GAMES.find(g => g.id === id);
+  if (location.hash !== '#play') location.hash = '#play';
+  startPractice(null, G.types, { total: 10, game: G.id, scope: 'all', orient: 'both' });
+}
+function renderGames() {
+  const best = store.get(K.games, {});
+  view.innerHTML = `<div class="pagehead"><h2>Games</h2><p class="muted">Ten quick rounds each. Your best score is kept on this device.</p></div>
+    <div class="tiles">${GAMES.map(g => `<article class="tile game"><div class="tile-art">${cardSVG(byId[g.card], 'u')}</div><div class="tile-body">
+      <h3>${esc(g.title)}</h3><p>${esc(g.desc)}</p>
+      <div class="tile-foot"><span class="muted">${best[g.id] === undefined ? 'Not played yet' : `Best: ${best[g.id]}%`}</span><button class="btn primary small" data-play="${g.id}">Play</button></div></div></article>`).join('')}</div>`;
+  view.querySelectorAll('[data-play]').forEach(b => b.onclick = () => playGame(b.dataset.play));
+}
+
+/* ---------- home ---------- */
+function renderHome() {
+  const ov = overall();
+  const mastered = C.flatMap(c => ['u', 'r'].map(o => level(`${c.id}|${o}`))).filter(l => l === 4).length;
+  const days = store.get(K.daily, {}), today = days[dayKey()], st = streak(days);
+  const now = Date.now(), due = pairPool(prefs.fscope, prefs.forient).filter(([c, o]) => { const l = leit[`${c.id}|${o}`]; return !l || l.due <= now; }).length;
+  const exams = store.get(K.exams, []), lastExam = exams[exams.length - 1];
+  const readings = store.get(K.readings, []).length;
+  const tc = today && byId[today.id];
+  const next = [];
+  if (!today) next.push(['#today', 'Draw today’s card', st ? `Keep your ${st}-day streak going.` : 'Start a daily habit.']);
+  else if (!today.pm) next.push(['#today', 'Reflect on today’s card', `${tc.name}${today.o === 'r' ? ', reversed' : ''}: how did it show up?`]);
+  if (!ov.n) next.push(['#practice', 'Take your first quiz', 'The Minor Arcana are selected to start.']);
+  else if (weakest(20).length) next.push(['#weak', 'Drill your weakest cards', 'Twenty card + orientation pairs you miss most.']);
+  if (due) next.push(['#flashcards', `${due} flashcards due`, 'Spaced repetition keeps them in memory.']);
+  if (!readings) next.push(['#spreads', 'Try a three-card spread', 'Write your own reading, then compare with the book.']);
+  next.push(['#games', 'Play story mode', 'Turn three cards into one story.']);
+  const MODES = [
+    ['#today', 'Today', 'major-19', 'One card a day, with a morning reading and an evening reflection.'],
+    ['#spreads', 'Spreads', 'major-10', 'Deal Wen’s spreads, from one card to the Celtic Cross, and read them.'],
+    ['#practice', 'Quiz', 'cups-seven', '26 question types on meanings, keywords, pictures and patterns.'],
+    ['#exam', 'Exam', 'major-11', '60 questions in 75 minutes, with a score report.'],
+    ['#flashcards', 'Flashcards', 'major-2', 'Spaced repetition for all 156 card + orientation pairs.'],
+    ['#games', 'Games', 'major-0', 'Story mode, odd one out, look-alikes and more.'],
+    ['#patterns', 'Patterns', 'wands-five', 'Numbers, court ranks, and cards that look alike.'],
+    ['#library', 'Library', 'major-9', 'Every card in Wen, Waite, Mathers and Ouspensky.'],
+    ['#progress', 'Progress', 'major-21', 'Your mastery grid and weak spots.'],
+  ];
+  view.innerHTML = `<section class="home-hero">
+    <div class="hero-text"><h2>Learn the tarot, card by card</h2>
+      <p>All 78 cards upright and reversed, from Benebell Wen’s <cite>Holistic Tarot</cite> and the classic texts of Waite, Mathers and Ouspensky.</p>
+      <div class="statgrid">
+        <div><b>${mastered}</b><span>of 156 mastered</span></div>
+        <div><b>${ov.n ? pct(ov.c, ov.n) + '%' : '—'}</b><span>${ov.n} answered</span></div>
+        <div><b>${st}</b><span>day streak</span></div>
+        <div><b>${lastExam ? lastExam.s + '%' : '—'}</b><span>last exam</span></div>
+      </div></div>
+    <a class="hero-today" href="#today">${tc ? cardSVG(tc, today.o) : backSVG('')}<span>${tc ? `Today: ${esc(tc.name)}${today.o === 'r' ? ', reversed' : ''}` : 'Draw today’s card'}</span></a>
+  </section>
+  <section class="home-next"><h3>Up next</h3><div class="nextlist">${next.slice(0, 4).map(([href, t, d]) => `<a class="nextitem" href="${href}"><b>${esc(t)}</b><span class="muted">${esc(d)}</span><span class="arrow" aria-hidden="true">→</span></a>`).join('')}</div></section>
+  <section><h3>Everything</h3><div class="tiles modes">${MODES.map(([href, t, id, d]) => `<a class="tile mode" href="${href}"><div class="tile-art">${cardSVG(byId[id], 'u')}</div><div class="tile-body"><h3>${t}</h3><p>${d}</p></div></a>`).join('')}</div></section>`;
+  const w = view.querySelector('a[href="#weak"]'); if (w) w.onclick = e => { e.preventDefault(); location.hash = '#practice'; startPractice(weakest(20)); };
+}
+
 /* ---------- spread practice ---------- */
 K.readings = 'ht.readings.v1';
 let reading = null;
@@ -1051,7 +1216,7 @@ function layoutHTML(sp, cards, hi, small) {
   return `<div class="layout${small ? ' small' : ''}" style="grid-template-columns:repeat(${sp.cols},var(--cw));grid-template-rows:repeat(${sp.rows},calc(var(--cw) * .86))">${sp.pos.map((P, i) => {
     const x = cards && cards[i];
     const face = !x ? `<div class="slot">${P.n}</div>` : x.up ? cardSVG(x.c, x.o) : backSVG('');
-    return `<button type="button" class="pos${P.cross ? ' cross' : ''}${hi === P.n ? ' hi' : ''}${x && x.up ? ' up' : ''}" data-i="${i}" style="grid-column:${P.x};grid-row:${P.y} / span 2" aria-label="Card ${P.n}: ${esc(P.name)}${x && x.up ? ', ' + esc(x.c.name) + ' ' + O(x.o).toLowerCase() : ''}" ${small ? 'tabindex="-1"' : ''}>${face}<span class="pn">${P.n}</span></button>`;
+    return `<button type="button" class="pos${P.cross ? ' cross' : ''}${hi === P.n ? ' hi' : ''}${x && x.up ? ' up' : ''}${x && x.turning ? ' turning' : ''}" data-i="${i}" style="grid-column:${P.x};grid-row:${P.y} / span 2" aria-label="Card ${P.n}: ${esc(P.name)}${x && x.up ? ', ' + esc(x.c.name) + ' ' + O(x.o).toLowerCase() : ''}" ${small ? 'tabindex="-1"' : ''}>${face}<span class="pn">${P.n}</span></button>`;
   }).join('')}</div>`;
 }
 function renderSpreads() {
@@ -1107,11 +1272,11 @@ function drawReading() {
       <div class="actions"><button class="btn primary" id="r-save">${r.saved ? 'Saved ✓' : 'Save this reading'}</button><button class="btn" id="r-quiz">Quiz me on these cards</button></div>
     </section>` : ''}</div>`;
   const keep = () => { const y = window.scrollY; drawReading(); window.scrollTo({ top: y }); };
-  view.querySelectorAll('.layout .pos').forEach(b => b.onclick = () => { const x = r.cards[+b.dataset.i]; if (!x.up) { x.up = true; keep(); document.getElementById('pb-' + b.dataset.i)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } else document.getElementById('pb-' + b.dataset.i)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+  view.querySelectorAll('.layout .pos').forEach(b => b.onclick = () => { const x = r.cards[+b.dataset.i]; if (!x.up) { r.cards.forEach(y => y.turning = false); x.up = true; x.turning = true; keep(); x.turning = false; document.getElementById('pb-' + b.dataset.i)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } else document.getElementById('pb-' + b.dataset.i)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
   view.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { r.cards[+b.dataset.show].shown = true; keep(); });
   view.querySelectorAll('[data-note]').forEach(t => t.oninput = () => { r.cards[+t.dataset.note].note = t.value; r.saved = false; });
   const el = id => document.getElementById(id);
-  if (el('r-all')) el('r-all').onclick = () => { r.cards.forEach(x => x.up = true); keep(); };
+  if (el('r-all')) el('r-all').onclick = () => { r.cards.forEach(x => { x.turning = !x.up; x.up = true; }); keep(); r.cards.forEach(x => x.turning = false); };
   el('r-new').onclick = () => { reading = null; renderSpreads(); };
   if (el('r-story')) el('r-story').oninput = e => { r.story = e.target.value; r.saved = false; };
   if (el('r-land')) el('r-land').onclick = () => { r.land = true; keep(); };
@@ -1179,7 +1344,9 @@ function streak(days) {
   while (days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
+let justDrawn = false;
 function renderToday(h) {
+  setTimeout(() => { justDrawn = false; }, 0);
   const days = store.get(K.daily, {});
   const today = dayKey(), e = days[today];
   const save = () => store.set(K.daily, days);
@@ -1195,12 +1362,12 @@ function renderToday(h) {
     </div></div>${historyHTML(past, days, fmtDay)}`;
     document.getElementById('d-draw').onclick = () => {
       const c = pick(C), o = Math.random() < .5 ? 'u' : 'r';
-      days[today] = { id: c.id, o, am: '', pm: '', shown: false, t: Date.now() }; save(); renderToday();
+      days[today] = { id: c.id, o, am: '', pm: '', shown: false, t: Date.now() }; save(); justDrawn = true; renderToday();
     };
     return;
   }
   const c = byId[e.id], o = e.o;
-  view.innerHTML = `<div class="today"><div class="art">${cardSVG(c, o)}</div><div>
+  view.innerHTML = `<div class="today"><div class="art${justDrawn ? ' turning' : ''}">${cardSVG(c, o)}</div><div>
     <div class="qhead"><span>${esc(fmtDay(today))}</span><span>${st} day streak</span></div>
     <h2>${esc(c.name)}, ${O(o).toLowerCase()}</h2>
     <label for="d-am"><b>Morning:</b> what might this card mean for your day?</label>
